@@ -13,7 +13,12 @@ import kotlinx.coroutines.launch
 
 enum class Role { USER, JARVIS }
 
-data class ChatMessage(val id: Long, val role: Role, val text: String)
+data class ChatMessage(
+    val id: Long,
+    val role: Role,
+    val text: String,
+    val key: String = "local_$id",
+)
 
 data class UiState(
     val messages: List<ChatMessage> = emptyList(),
@@ -37,6 +42,8 @@ class ChatViewModel(private val prefs: AppPrefs) : ViewModel() {
 
     /** Set by MainActivity to mirror local messages into Firestore when enabled. */
     var onLocalMessage: ((ChatMessage) -> Unit)? = null
+    /** True when Android is signed into Firestore and pushes turns itself. */
+    var clientWritesFirestore: Boolean = false
 
     /** Firestore snapshot becomes the single source of truth for chat history. */
     fun showRemoteMessages(messages: List<ChatMessage>) {
@@ -80,6 +87,7 @@ class ChatViewModel(private val prefs: AppPrefs) : ViewModel() {
                     device = cur.settings.deviceLabel,
                     level = cur.settings.level,
                     key = cur.settings.appKey,
+                    skipFirestorePush = clientWritesFirestore,
                 )
                 val replyMsg = ChatMessage(nextId++, Role.JARVIS, reply)
                 _state.update {

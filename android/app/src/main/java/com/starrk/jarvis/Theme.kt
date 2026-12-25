@@ -1,9 +1,7 @@
 package com.starrk.jarvis
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
@@ -27,19 +25,10 @@ private val DarkScheme = darkColorScheme(
     error = Color(0xFFF87171),
 )
 
-private val LightScheme = lightColorScheme(
-    primary = JarvisOrange,
-    onPrimary = Color.White,
-    background = JarvisBg,
-    surface = JarvisPanel,
-    onBackground = JarvisText,
-    onSurface = JarvisText,
-)
-
 @Composable
 fun JarvisTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) DarkScheme else LightScheme,
+        colorScheme = DarkScheme,
         content = content,
     )
 }

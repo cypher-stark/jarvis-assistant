@@ -76,7 +76,7 @@ object FirestoreSync {
                         ?: return@mapNotNull null
                     val text = doc.getString("text") ?: return@mapNotNull null
                     val id = doc.getTimestamp("ts")?.toMillis() ?: doc.id.hashCode().toLong()
-                    ChatMessage(id, role, text)
+                    ChatMessage(id, role, text, key = "fs_${doc.id}")
                 }
                 onMessages(list)
             }

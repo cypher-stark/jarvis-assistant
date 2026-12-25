@@ -23,17 +23,36 @@ Google AI Studio's stack is layered on top as an **optional** module:
 ## Run on your phone (Android Studio)
 
 1. Open **Android Studio** → **Open** → select this `android/` folder.
-2. Let Gradle sync (Android Studio will generate the Gradle wrapper on first open; JDK 17 is bundled with Studio).
-3. Start your personal server on the Mac:
+2. Let Gradle sync (Android Studio bundles JDK 17/21 + Android SDK 35 and generates the Gradle wrapper on first open; JDK/SDK are not installed on this Mac).
+3. Start your personal server on the Mac (the launcher binds `0.0.0.0` automatically):
    ```bash
-   cd jarvis-assistant
-   PERSONAL_SERVER_HOST=<your-Mac-LAN-IP-or-Tailscale-IP> ./start-personal-server.command
+   cd /Users/malikv/jarvis-assistant
+   JARVIS_PERSONAL_SERVER=1 ./start-jarvis.command   # desktop + server, or:
+   ./start-personal-server.command                   # server only
    ```
 4. Phone: **Developer Options → USB Debugging ON**, connect via USB, press **▶ Run** in Studio.
    - Or test on Wi-Fi without a cable via **Android Studio → Pair Devices Using Wi-Fi**.
-5. In the app, tap **⚙** and set **Server URL** to `http://<your-Mac-IP>:8765` (e.g. `http://100.x.y.z:8765` on Tailscale, or `http://192.168.1.42:8765` on home Wi-Fi).
-   - `10.0.2.2` is the Android emulator's alias for host `localhost`.
+5. In the app, tap **⚙** and set **Server URL** to `http://<your-Mac-IP>:8765` (e.g. `http://100.x.y.z:8765` on Tailscale, or `http://<LAN-IP>:8765` on home Wi-Fi). Bare `100.x.y.z:8765` without `http://` also works now — `ApiClient` adds the scheme.
+   - `10.0.2.2` is the Android emulator's alias for host `localhost` (the default).
    - Leave **App key** blank unless you set `PERSONAL_SERVER_KEY` on the server.
+
+### Phone connectivity
+
+- **Tailscale (recommended, works on Wi-Fi + mobile data):** `brew install --cask tailscale` on Mac and install Tailscale on the phone, sign into both with the same account, run `tailscale ip -4` on Mac, then use `http://<100.x.y.z>:8765` in ⚙. For private HTTPS: `tailscale serve --bg 8765` and paste the `https://<mac>.<tailnet>.ts.net` URL.
+- **Same Wi-Fi (no Tailscale):** `ipconfig getifaddr en0` on Mac → `http://<that-IP>:8765` in ⚙. Allow Python in the macOS firewall if prompted.
+- **Secure remote (Cloud Run / VPS):** set `PERSONAL_SERVER_HOST=0.0.0.0`, `PERSONAL_SERVER_KEY=$(openssl rand -hex 24)` and put the same key in ⚙, then remove `network_security_config.xml` and `android:usesCleartextTraffic="true"` from the manifest.
+
+### Google AI Studio audit fixes applied
+
+| Fix | File(s) |
+|---|---|
+| `Icons.Default.Mic` unresolved → `material-icons-extended` | `build.gradle.kts` |
+| `SpeechRecognizer.isRecognitionAvailable()` false on Android 11+ → `<queries>` for `RecognitionService` | `AndroidManifest.xml` |
+| `enableEdgeToEdge()` overlap → `statusBarsPadding()` + `navigationBarsPadding()` + `imePadding()` | `ChatScreen.kt` |
+| Duplicate `LazyColumn` keys crash → stable `ChatMessage.key` (`local_$id` / `fs_${doc.id}`) | `ChatViewModel.kt`, `ChatScreen.kt`, `FirestoreSync.kt` |
+| Double Firestore writes → `skipFirestorePush` when Android signs into Firestore | `ApiClient.kt`, `ChatViewModel.kt`, `MainActivity.kt`, `personal_server/server.py` |
+| Bare `host:port` in ⚙ crashes Retrofit → auto-prepend `http://` | `ApiClient.kt` |
+| Deprecated `Icons.Default.Send`, light-mode palette mismatch, TTS talking over mic | `ChatScreen.kt`, `Theme.kt`, `MainActivity.kt` |
 
 ## Files
 

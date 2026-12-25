@@ -14,7 +14,10 @@ else
 fi
 
 if [[ "${JARVIS_PERSONAL_SERVER:-0}" == "1" ]]; then
-  export CONTINUUM_URL="${CONTINUUM_URL:-http://127.0.0.1:${PERSONAL_SERVER_PORT:-8765}}"
+  # Bind 0.0.0.0 so the phone can reach the server on Tailscale or the same Wi-Fi.
+  # Set PERSONAL_SERVER_KEY when exposing beyond your private network.
+  export PERSONAL_SERVER_HOST="${PERSONAL_SERVER_HOST:-0.0.0.0}"
+  export CONTINUUM_URL="${CONTINUUM_URL:-http://127.0.0.1:${PORT:-${PERSONAL_SERVER_PORT:-8765}}}"
   mkdir -p "$HOME/.jarvis"
   "$PY" personal_server/server.py >> "$HOME/.jarvis/personal_server.log" 2>&1 &
   SERVER_PID=$!

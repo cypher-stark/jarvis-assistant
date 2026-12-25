@@ -20,6 +20,7 @@ Config (env, all optional):
 """
 from __future__ import annotations
 
+import hmac
 import ipaddress
 import json
 import os
@@ -50,7 +51,7 @@ except ImportError as exc:
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 HISTORY_FILE = Path.home() / ".jarvis" / "personal_server_history.json"
 APP_KEY = os.environ.get("PERSONAL_SERVER_KEY", "").strip()
-PORT = int(os.environ.get("PERSONAL_SERVER_PORT", "8765"))
+PORT = int(os.environ.get("PORT") or os.environ.get("PERSONAL_SERVER_PORT", "8765"))
 
 
 def _tailscale_ip() -> str | None:
@@ -135,7 +136,7 @@ def _authorized(req: Request) -> bool:
     if not APP_KEY:
         return True  # no pairing by default — personal Tailscale/loopback server
     given = req.headers.get("x-app-key", "") or req.query_params.get("key", "")
-    return given == APP_KEY
+    return hmac.compare_digest(given, APP_KEY)
 
 
 @app.get("/health")
@@ -168,6 +169,7 @@ async def assistant_quick(req: Request):
 
     device = str(body.get("deviceLabel", "Android")).strip()[:64] or "Android"
     level = str(body.get("thinkingLevel", "minimal")).strip().lower()
+    skip_fs = bool(body.get("skipFirestorePush", False))
     tier, timeout_ms, guidance = _LEVELS.get(level, _LEVELS["minimal"])
 
     with _lock:
@@ -206,7 +208,7 @@ async def assistant_quick(req: Request):
         _histories[device] = turns[-MAX_HISTORY:]
         _save_history()
 
-    if firestore_sync.enabled():
+    if firestore_sync.enabled() and not skip_fs:
         threading.Thread(
             target=lambda: (
                 firestore_sync.push_message("user", prompt),

@@ -10,15 +10,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -66,7 +69,9 @@ fun ChatScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(JarvisBg)
-            .padding(top = 12.dp),
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding(),
     ) {
         // ── Header ──────────────────────────────────────────────────────────
         Row(
@@ -121,7 +126,7 @@ fun ChatScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 14.dp),
         ) {
-            items(ui.messages.asReversed(), key = { it.id }) { msg ->
+            items(ui.messages.asReversed(), key = { it.key }) { msg ->
                 val isUser = msg.role == Role.USER
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -226,7 +231,7 @@ fun ChatScreen(
                 colors = ButtonDefaults.buttonColors(containerColor = JarvisOrange, contentColor = JarvisBg),
                 shape = RoundedCornerShape(10.dp),
             ) {
-                Icon(Icons.Default.Send, contentDescription = "Send", modifier = Modifier.size(18.dp))
+                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", modifier = Modifier.size(18.dp))
             }
         }
     }

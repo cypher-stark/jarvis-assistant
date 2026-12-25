@@ -7,6 +7,8 @@
 # ── Secrets. Committing any of these publishes them. ──────────────────────────
 # your Gemini API key, plus per-plugin credentials
 config/api_keys.json
+config/api_keys.json.broken-*
+config/project_briefs/
 # the dashboard's TLS private key and certificate
 config/certs/
 # A LINKED WhatsApp session — committing it hands somebody your WhatsApp account,
@@ -21,12 +23,21 @@ config/whatsapp_web/
 .env.*
 # Android app-local Firebase config and signing keys (never commit)
 android/app/google-services.json
+android/app/src/firebase/res/values/firebase_strings.xml
+*service-account*.json
+firebase-sa*.json
 *.jks
 *.keystore
 
 # ── Personal data the assistant accumulates about you ─────────────────────────
 memory/long_term.json
-memory/*.db
+memory/*.db*
+memory/jarvis_critiques.jsonl
+memory/jarvis_facts.jsonl
+memory/jarvis_facts.lock
+memory/jarvis_self_improvements.jsonl
+memory/personal_rag_index.json
+memory/voiceprints.json
 
 # ── Python build noise ────────────────────────────────────────────────────────
 __pycache__/

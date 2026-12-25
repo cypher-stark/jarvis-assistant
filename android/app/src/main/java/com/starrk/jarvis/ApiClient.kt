@@ -19,6 +19,7 @@ data class QuickRequest(
     val prompt: String,
     @SerializedName("deviceLabel") val deviceLabel: String,
     @SerializedName("thinkingLevel") val thinkingLevel: String,
+    @SerializedName("skipFirestorePush") val skipFirestorePush: Boolean = false,
 )
 data class QuickResponse(
     val reply: String? = null,
@@ -64,7 +65,9 @@ object ApiClient {
     private var cachedApi: JarvisApi? = null
 
     private fun service(base: String): JarvisApi {
-        val clean = base.trim().trimEnd('/')
+        val raw = base.trim().trimEnd('/')
+        val withScheme = if (raw.startsWith("http://") || raw.startsWith("https://")) raw else "http://$raw"
+        val clean = withScheme
         if (clean == cachedBase) cachedApi?.let { return it }
         synchronized(this) {
             if (clean != cachedBase || cachedApi == null) {
@@ -97,14 +100,20 @@ object ApiClient {
         device: String,
         level: String,
         key: String,
+        skipFirestorePush: Boolean = false,
     ): String = withContext(Dispatchers.IO) {
-        val data = unwrap(service(base).quick(keyOrNull(key), QuickRequest(prompt, device, level)))
+        val data = unwrap(service(base).quick(
+            keyOrNull(key),
+            QuickRequest(prompt, device, level, skipFirestorePush),
+        ))
         data.reply?.takeIf { it.isNotBlank() }
             ?: throw IllegalStateException("Empty reply from server")
     }
 
     suspend fun health(base: String, key: String): String = withContext(Dispatchers.IO) {
-        unwrap(service(base).health(keyOrNull(key))).url ?: base
+        val clean = base.trim().trimEnd('/')
+        val url = if (clean.startsWith("http://") || clean.startsWith("https://")) clean else "http://$clean"
+        unwrap(service(base).health(keyOrNull(key))).url ?: url
     }
 
     suspend fun reset(base: String, device: String, key: String) = withContext(Dispatchers.IO) {

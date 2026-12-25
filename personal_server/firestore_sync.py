@@ -109,14 +109,18 @@ def _scalar(field: dict) -> str:
 
 
 def pull_messages(limit: int = 50) -> list[dict]:
-    """Return [{"role": "user"|"model", "content": str}] from Firestore."""
+    """Return the LATEST [{"role": "user"|"model", "content": str}] from Firestore."""
+    parent = _collection_url().rsplit("/messages", 1)[0]
+    run_query_url = f"{parent}:runQuery"
+    query_body = {
+        "structuredQuery": {
+            "from": [{"collectionId": "messages"}],
+            "orderBy": [{"field": {"fieldPath": "ts"}, "direction": "DESCENDING"}],
+            "limit": int(limit),
+        }
+    }
     try:
-        resp = requests.get(
-            _collection_url(),
-            params={"pageSize": str(limit), "orderBy": "ts"},
-            headers=_headers(),
-            timeout=15,
-        )
+        resp = requests.post(run_query_url, json=query_body, headers=_headers(), timeout=15)
     except Exception as exc:
         print(f"[Firestore] pull failed: {exc}")
         return []
@@ -126,12 +130,16 @@ def pull_messages(limit: int = 50) -> list[dict]:
         print(f"[Firestore] pull HTTP {resp.status_code}: {resp.text[:200]}")
         return []
     out = []
-    for doc in resp.json().get("documents", []):
+    for row in resp.json():
+        doc = row.get("document")
+        if not doc:
+            continue
         fields = doc.get("fields", {})
         role = _ROLE_FROM_ANDROID.get(_scalar(fields.get("role", {})).upper())
         text = _scalar(fields.get("text", {}))
         if role and text:
             out.append({"role": role, "content": text})
+    out.reverse()
     return out
 
 

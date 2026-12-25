@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
                 Toast.LENGTH_SHORT,
             ).show()
             firestoreUid = FirestoreSync.currentUid()
+            vm.clientWritesFirestore = firestoreUid != null
             if (ok) attachFirestore() else detachFirestore()
         }
     }
@@ -68,6 +69,7 @@ class MainActivity : ComponentActivity() {
         vm.onLocalMessage = { msg ->
             firestoreUid?.let { FirestoreSync.push(it, msg) }
         }
+        vm.clientWritesFirestore = firestoreUid != null
         if (firestoreUid != null) attachFirestore()
 
         tts = TextToSpeech(this) { status -> ttsReady = status == TextToSpeech.SUCCESS }
@@ -98,6 +100,7 @@ class MainActivity : ComponentActivity() {
                         FirestoreSync.signOut()
                         detachFirestore()
                         firestoreUid = null
+                        vm.clientWritesFirestore = false
                         vm.clearChat()
                     },
                 )
@@ -117,6 +120,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun onMicClicked() {
+        tts?.stop() // never let JARVIS talk over your next question
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED
         ) {
