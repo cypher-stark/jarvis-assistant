@@ -48,6 +48,7 @@ jobs:
       - name: Run test suite
         run: |
           python -m unittest discover -s tools -p "test_*.py" -v
+          python -m providers._tests
 
       - name: Headless smoke test (no display)
         if: runner.os == 'macOS'

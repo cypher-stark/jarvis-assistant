@@ -57,3 +57,7 @@ desktop.ini
 logs/
 downloads/
 screenshots/
+# Self-build backups and regenerated caches must never be committed again
+.jarvis_backup/
+.jarvis_backups/
+cloud_state/weather_cache.json

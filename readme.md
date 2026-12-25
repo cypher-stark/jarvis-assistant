@@ -140,7 +140,7 @@ jarvis-assistant/
 ├── android/             # Native Kotlin + Jetpack Compose Android app (Retrofit/OkHttp, mic/TTS)
 ├── memory/              # Local memory, facts, routines, tasks
 ├── config/              # API keys, certs (gitignored — never committed)
-├── tests/               # Test suite
+├── tools/test_*.py      # Test suite (89 unit tests)
 ├── start-jarvis.command          # Desktop launcher (JARVIS_PERSONAL_SERVER=1 starts backend too)
 ├── start-personal-server.command # Standalone personal server launcher
 ├── readme.md            # This file
