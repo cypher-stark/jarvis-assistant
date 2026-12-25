@@ -14,8 +14,9 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
-        // Default points at your Mac's Tailscale IP — change in app settings anytime.
-        buildConfigField("String", "DEFAULT_SERVER", "\"http://127.0.0.1:8765\"")
+        // 10.0.2.2 = host Mac from the Android emulator. On a real phone, set
+        // your Mac's Tailscale/LAN IP in the app's ⚙ settings (no rebuild needed).
+        buildConfigField("String", "DEFAULT_SERVER", "\"http://10.0.2.2:8765\"")
     }
 
     buildFeatures {
