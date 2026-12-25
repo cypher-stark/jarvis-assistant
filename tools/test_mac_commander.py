@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import platform
 import unittest
 from unittest.mock import patch
 
@@ -10,6 +11,7 @@ from plugins import mac_commander
 
 
 class MacCommanderTests(unittest.TestCase):
+    @unittest.skipUnless(platform.system() == "Darwin", "macOS Finder/App test")
     def test_finder_and_vscode_resolve_correctly(self) -> None:
         finder = installed_apps.find("finder")
         self.assertIsNotNone(finder)

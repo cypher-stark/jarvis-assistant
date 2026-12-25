@@ -115,10 +115,9 @@ class TestHybridOfflineMode(unittest.TestCase):
         self.assertIn("shown the code on your screen", cleaned.lower())
 
     def test_main_and_window_compile_cleanly(self):
-        py_compile.compile("/Users/malikv/jarvis-assistant/main.py", doraise=True)
-        py_compile.compile("/Users/malikv/jarvis-assistant/gui/window.py", doraise=True)
-        py_compile.compile("/Users/malikv/jarvis-assistant/core/ollama_brain.py", doraise=True)
-        py_compile.compile("/Users/malikv/jarvis-assistant/core/offline_voice.py", doraise=True)
+        root = Path(__file__).resolve().parents[1]
+        for rel in ("main.py", "gui/window.py", "core/ollama_brain.py", "core/offline_voice.py"):
+            py_compile.compile(str(root / rel), doraise=True)
 
 
 if __name__ == "__main__":

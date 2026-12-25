@@ -1,4 +1,4 @@
-"""Gemini Live tool: full Mac terminal control + talk to opencode / any CLI."""
+"""Gemini Live tool: cross-platform terminal control (Mac/Windows/Linux) + talk to opencode / any CLI."""
 from core import pty_bridge
 
 

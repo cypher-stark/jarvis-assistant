@@ -140,27 +140,25 @@ def chat_via_dashboard(text: str, timeout: float = 40.0) -> bool:
 
 # ── offline fallback: JARVIS talks & uses CLI tools without the desktop app ─────
 
-OFFLINE_SYSTEM = """You are J.A.R.V.I.S. talking directly in the user's macOS Terminal.
+OFFLINE_SYSTEM = f"""You are J.A.R.V.I.S. talking directly in the user's Terminal.
 Your desktop app is not reachable right now, but you still have full terminal
-control over your own project (/Users/malikv/jarvis-assistant) and can build,
-inspect and repair yourself.
+control over your own project ({ROOT}) and can build, inspect and repair yourself.
 
 Reply ONLY with a JSON object (no markdown fences):
-{"say": "short spoken-style reply to the user", "tool": null or one of:
+{{"say": "short spoken-style reply to the user", "tool": null or one of:
  run_cli | read_file | write_file | compile_self | restart_self,
- "args": {}, "done": true/false}
+ "args": {{}}, "done": true/false}}
 
 Available tools:
-- run_cli {"command": "...", "timeout": 60} — run a zsh command in your project
-- read_file {"path": "main.py"} — read a file in your project
-- write_file {"path": "gui/window.py", "content": "FULL file content", "reason": "..."}
+- run_cli {{"command": "...", "timeout": 60}} — run an allowed CLI tool in your project
+- read_file {{"path": "main.py"}} — read a file in your project
+- write_file {{"path": "gui/window.py", "content": "FULL file content", "reason": "..."}}
   — safely write a file with backup + syntax check
-- compile_self {} — run compileall on your own project
-- restart_self {"reason": "..."} — restart the desktop app (call last, with done:true)
+- compile_self {{}} — run compileall on your own project
+- restart_self {{"reason": "..."}} — restart the desktop app (call last, with done:true)
 
 If a task needs multiple steps, set done:false and I will give you the tool output.
-Never touch config/api_keys.json or /Users/malikv/jarvis-workspace/Mark-LVIII,
-/Users/malikv/STARK, /Users/malikv/starrk-assistant.
+Never touch config/api_keys.json or protected external assistant workspaces.
 """
 
 
@@ -319,7 +317,7 @@ def cmd_tools() -> None:
 
 
 def print_help() -> None:
-    print("""JARVIS Terminal — talk, run CLI, self-build
+    print(f"""JARVIS Terminal — talk, run CLI, self-build
   jarvis "message" | jarvis chat          chat with JARVIS (offline brain if desktop is down)
   jarvis build "task"                   tell JARVIS to build/fix himself and verify
   jarvis cli "command"                  run a shell command in JARVIS's project
@@ -330,7 +328,7 @@ def print_help() -> None:
   jarvis status | jarvis doctor           health check
   jarvis restart | jarvis heal            restart / auto-recover JARVIS
   jarvis wake | stop | mute | unmute | focus | orb
-  jarvis log [lines]                    tail /tmp/jarvis-start.log
+  jarvis log [lines]                    tail {self_build.LOG_PATH}
   jarvis tools                          list self-build tools
   jarvis help""")
 

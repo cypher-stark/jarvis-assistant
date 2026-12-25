@@ -2576,10 +2576,10 @@ class MainWindow(QMainWindow):
                     f"{esc_line}</div>"
                 )
             else:
-                esc_line = url_re.sub(
-                    lambda mm: f"<span style='color:{C.TEXT_DIM}'>↗ {_html.escape(_re.sub(r'^https?://(www\.)?', '', mm.group(0)).split('/')[0][:32])}</span>",
-                    esc_line,
-                )
+                def _fmt_inline_url(mm):
+                    clean = _re.sub(r"^https?://(www\.)?", "", mm.group(0)).split("/")[0][:32]
+                    return f"<span style='color:{C.TEXT_DIM}'>↗ {_html.escape(clean)}</span>"
+                esc_line = url_re.sub(_fmt_inline_url, esc_line)
                 lines_html.append(
                     f"<div style='color:{C.TEXT};margin-top:1px;line-height:1.38'>{esc_line}</div>"
                 )

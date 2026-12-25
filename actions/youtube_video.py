@@ -9,11 +9,10 @@ from pathlib import Path
 from datetime import datetime
 from urllib.parse import quote_plus
 
-try:
-    import pyautogui
-    _PYAUTOGUI = True
-except ImportError:
-    _PYAUTOGUI = False
+from core.lazyimport import LazyModule, installed
+
+_PYAUTOGUI = installed("pyautogui")
+pyautogui = LazyModule("pyautogui")
 
 try:
     import numpy as np

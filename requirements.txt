@@ -46,6 +46,9 @@ pyperclip
 pillow>=10,<13
 opencv-python>=4.8,<5
 mss>=9,<11
+scipy>=1.11,<2
+onnxruntime>=1.16,<2
+reportlab>=4.0,<5
 
 # ── System, files & documents ─────────────────────────────────────────────────
 psutil>=5.9,<8

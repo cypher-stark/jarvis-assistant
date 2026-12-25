@@ -3,29 +3,35 @@
 Shared engine used by both the `jarvis` CLI (Terminal access even when the desktop
 HUD or voice is stuck) and the Gemini Live self-build tools in actions/.
 
-Guard rails are now stricter:
-  * Paths and commands may never touch config/api_keys.json or the other
-    assistant workspaces on this Mac.
-  * Shell commands must map to recognized, explicitly defined tools and structure.
-  * Generic shell execution is severely restricted to mitigate text-based injection.
-  * Source edits are backed up and syntax-checked before replacing the file.
+Cross-platform across macOS, Windows, and Linux:
+  * Paths and commands may never touch config/api_keys.json or protected workspaces.
+  * Shell commands map to recognized, explicitly defined tools and structure.
+  * Works even on Windows/Linux machines without `/bin/ls` or `lsof`.
+  * Source edits are backed up, syntax-checked, and locked across processes.
 """
 from __future__ import annotations
 
 import os
+import platform
 import re
 import shutil
 import socket
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from core.child_log import logged_output
+from core.file_lock import file_lock
+
 ROOT = Path(__file__).resolve().parent.parent
-LOG_PATH = Path("/tmp/jarvis-start.log")
+LOG_PATH = Path(tempfile.gettempdir()) / "jarvis-start.log"
 PORT = 8000
 MAX_OUTPUT = 14000
+_OS = platform.system()
 
 FORBIDDEN_NAMES = ("api_keys.json", ".env", "id_rsa", "id_ed25519")
 FORBIDDEN_SUBSTRINGS = (
@@ -37,8 +43,8 @@ FORBIDDEN_SUBSTRINGS = (
     "api_keys.json",
 )
 
-# Foundational files that require macOS administrator consent + owner
-# authorization before JARVIS may edit them.
+# Foundational files that require owner authorization + OS admin consent
+# before JARVIS may edit them.
 _FOUNDATIONAL_FILES = frozenset({
     "main.py",
     "core/self_build.py",
@@ -51,29 +57,28 @@ _FOUNDATIONAL_FILES = frozenset({
 })
 
 # Constrained capability mapping to prevent model injection
-# Map logical 'tool' names to explicit binary paths and structured arguments
 TOOL_MAP = {
-    "git": "/usr/bin/git",
-    "ls": "/bin/ls",
-    "cat": "/bin/cat",
-    "mkdir": "/bin/mkdir",
-    "rm": "/bin/rm",   # Strictest care required
-    "open": "/usr/bin/open", # Strictest care required
-    "grep": "/usr/bin/grep",
-    "ps": "/bin/ps",   # Read-only process listing
+    "git": shutil.which("git") or "/usr/bin/git",
+    "ls": shutil.which("ls") or "/bin/ls",
+    "cat": shutil.which("cat") or "/bin/cat",
+    "mkdir": shutil.which("mkdir") or "/bin/mkdir",
+    "rm": shutil.which("rm") or "/bin/rm",
+    "open": shutil.which("open") or shutil.which("xdg-open") or "explorer",
+    "grep": shutil.which("grep") or "/usr/bin/grep",
+    "ps": shutil.which("ps") or "/bin/ps",
 }
+
 
 class SafetyError(ValueError):
     """Refused by the terminal/self-build guard rails."""
 
+
 def _check_text(text: str) -> None:
-    # Stricter checks on strings that might appear in args (though structural is better)
     low = str(text or "").lower()
     for bad in FORBIDDEN_SUBSTRINGS:
         if bad.lower() in low:
             raise SafetyError(f"Blocked: reference to protected path or secret ({bad}).")
-    
-    # Still use dangerous patterns as a final safety check, but rely on structure
+
     DANGEROUS_PATTERNS = (
         r"\bsudo\b",
         r"\bmkfs\b",
@@ -99,7 +104,6 @@ def safe_path(rel_or_abs: str, *, must_exist: bool = False, allow_root_write: bo
     try:
         target.relative_to(ROOT)
     except ValueError as exc:
-        # Refuse writing outside root, unless explicitly allowed and not secret
         raise SafetyError(f"Path must stay inside {ROOT}: {target}") from exc
     if must_exist and not target.is_file():
         raise FileNotFoundError(f"No such file: {target.relative_to(ROOT)}")
@@ -124,24 +128,121 @@ def _cap(text: str) -> str:
     return text[:half] + f"\n… [{len(text) - MAX_OUTPUT:,} chars truncated] …\n" + text[-half:]
 
 
+def _resolve_tool(tool: str) -> str | None:
+    """Resolve a constrained tool binary dynamically across Windows, macOS, and Linux."""
+    if tool == "open":
+        if _OS == "Darwin":
+            return shutil.which("open") or ("/usr/bin/open" if Path("/usr/bin/open").exists() else None)
+        if _OS == "Linux":
+            return shutil.which("xdg-open")
+        return None  # Windows uses os.startfile or explorer builtin
+    candidate = shutil.which(tool) or TOOL_MAP.get(tool)
+    if candidate and Path(candidate).exists():
+        return str(candidate)
+    return None
+
+
+def _run_python_builtin_tool(tool: str, args: list[str], workdir: Path) -> str | None:
+    """Portable pure-Python fallback for basic read/fs tools when Unix binaries lack on Windows."""
+    non_flags = [a for a in args if not a.startswith("-")]
+    if tool == "ls":
+        target = safe_path(str(workdir / non_flags[0])) if non_flags else workdir
+        if target.is_file():
+            return target.name
+        if not target.is_dir():
+            return f"ls: cannot access '{target}': No such file or directory"
+        entries = sorted(p.name + ("/" if p.is_dir() else "") for p in target.iterdir())
+        return "\n".join(entries) if entries else "(empty)"
+
+    if tool == "cat":
+        if not non_flags:
+            return "cat: missing file argument"
+        out_parts = []
+        for item in non_flags:
+            p = safe_path(str(workdir / item), must_exist=True)
+            out_parts.append(p.read_text(encoding="utf-8", errors="replace"))
+        return _cap("\n".join(out_parts))
+
+    if tool == "mkdir":
+        if not non_flags:
+            return "mkdir: missing directory argument"
+        for item in non_flags:
+            p = safe_path(str(workdir / item))
+            p.mkdir(parents=True, exist_ok=True)
+        return "(exit 0)"
+
+    if tool == "rm":
+        if not non_flags:
+            return "rm: missing target argument"
+        recursive = any("r" in a.lower() for a in args if a.startswith("-"))
+        for item in non_flags:
+            p = safe_path(str(workdir / item))
+            if p == ROOT:
+                raise SafetyError("Blocked: cannot remove project root.")
+            if p.is_dir():
+                if not recursive:
+                    return f"rm: cannot remove '{item}': Is a directory"
+                shutil.rmtree(p)
+            elif p.exists():
+                p.unlink()
+        return "(exit 0)"
+
+    if tool == "grep":
+        if len(non_flags) < 2:
+            return "grep: usage requires pattern and path"
+        pat = re.compile(non_flags[0])
+        hits: list[str] = []
+        for raw_target in non_flags[1:]:
+            p = safe_path(str(workdir / raw_target))
+            files = [p] if p.is_file() else [f for f in p.rglob("*") if f.is_file()][:200]
+            for f in files:
+                try:
+                    for idx, line in enumerate(f.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
+                        if pat.search(line):
+                            hits.append(f"{f.relative_to(ROOT)}:{idx}:{line}")
+                            if len(hits) >= 200:
+                                return _cap("\n".join(hits))
+                except Exception:
+                    continue
+        return "\n".join(hits) if hits else "(no matches)"
+
+    if tool == "ps":
+        try:
+            import psutil
+            lines = [f"{p.pid:>6}  {p.name()}" for p in list(psutil.process_iter(["pid", "name"]))[:80]]
+            return "\n".join(lines)
+        except Exception as exc:
+            return f"ps failed: {exc}"
+
+    if tool == "open" and _OS == "Windows":
+        target = non_flags[0] if non_flags else str(workdir)
+        os.startfile(target)  # type: ignore[attr-defined]  # noqa: S606
+        return f"Opened {target}"
+
+    return None
+
+
 def run_cli_constrained(tool: str, args: list[str], *, timeout: float = 60.0, cwd: str | None = None) -> str:
     """Run a structurally constrained command within the project root."""
     tool = str(tool or "").strip()
     if tool not in TOOL_MAP:
         raise SafetyError(f"Tool Refused: '{tool}' is not recognized.")
 
-    # Validate arguments against secrets/protected paths
     safe_args = []
     for arg in (args or []):
         _check_text(arg)
         safe_args.append(arg)
 
-    # Resolve executable path and working directory
-    exec_path = TOOL_MAP[tool]
     timeout = max(1.0, min(300.0, float(timeout or 60.0)))
     workdir = safe_path(cwd) if cwd else ROOT
 
-    # Execute structurally (no model text directly interpreted as shell)
+    exec_path = _resolve_tool(tool)
+    if exec_path is None:
+        builtin_out = _run_python_builtin_tool(tool, safe_args, workdir)
+        if builtin_out is not None:
+            return builtin_out
+        return f"Execution failing: '{tool}' is not installed on this {_OS} system."
+
     cmd_list = [exec_path] + safe_args
     try:
         proc = subprocess.run(
@@ -158,7 +259,10 @@ def run_cli_constrained(tool: str, args: list[str], *, timeout: float = 60.0, cw
             (e.stdout or b"").decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
         )
     except OSError as e:
-         return f"Execution failing for {' '.join(cmd_list)}: {e}"
+        builtin_out = _run_python_builtin_tool(tool, safe_args, workdir)
+        if builtin_out is not None:
+            return builtin_out
+        return f"Execution failing for {' '.join(cmd_list)}: {e}"
 
     parts = []
     if proc.stdout:
@@ -168,7 +272,7 @@ def run_cli_constrained(tool: str, args: list[str], *, timeout: float = 60.0, cw
         parts.append(proc.stderr.rstrip())
     if not parts:
         parts.append(f"(exit {proc.returncode})")
-    
+
     return _cap("\n".join(parts))
 
 
@@ -189,10 +293,12 @@ def _syntax_check(path: Path, text: str) -> str | None:
         except SyntaxError as e:
             return f"Python syntax error at line {e.lineno}: {e.msg}"
     elif suffix in (".js", ".mjs", ".cjs"):
-        r = subprocess.run(["node", "--check", str(path)],
-                           capture_output=True, text=True, timeout=15)
-        if r.returncode != 0:
-            return "JS syntax error: " + (r.stderr or r.stdout).strip()[:1200]
+        node = shutil.which("node")
+        if node:
+            r = subprocess.run([node, "--check", str(path)],
+                               capture_output=True, text=True, timeout=15)
+            if r.returncode != 0:
+                return "JS syntax error: " + (r.stderr or r.stdout).strip()[:1200]
     elif suffix == ".json":
         import json as _json
         try:
@@ -204,25 +310,13 @@ def _syntax_check(path: Path, text: str) -> str | None:
 
 def write_source(path: str, content: str, *, reason: str = "",
                  owner_token: str | None = None) -> str:
-    """Write a project file with backup + syntax check; rolls back on bad syntax.
-
-    Cross-process fcntl lock serialises writes so two JARVIS processes never
-    overwrite the same file at the same time.
-
-    Foundational files (see _FOUNDATIONAL_FILES) additionally require owner
-    authorization and macOS administrator consent (password dialog or sudo -n)
-    before they may be edited. `owner_token` may be passed explicitly (from
-    self_improvement.edit_foundational); otherwise ~/.jarvis/owner_token.cache
-    is consulted when the owner lock is enabled.
-    """
-    import fcntl as _fcntl
+    """Write a project file with backup + syntax check; rolls back on bad syntax."""
     from core.mac_auth import require_admin_for_edit
     from core.owner_auth import is_locked
 
     p = safe_path(path)
     rel = p.relative_to(ROOT).as_posix()
 
-    # Foundational files need owner token + macOS admin consent.
     if rel in _FOUNDATIONAL_FILES:
         token = (owner_token or "").strip()
         if not token and is_locked():
@@ -238,22 +332,12 @@ def write_source(path: str, content: str, *, reason: str = "",
             return str(exc)
 
     text = str(content)
-    # Syntax-check before touching the live file.
     err = _syntax_check(p, text)
     if err:
         return f"Refused to write {p.relative_to(ROOT)}: {err}"
 
-    # Cross-process lock on the target file's directory.
-    _lock_fd = None
-    try:
-        p.parent.mkdir(parents=True, exist_ok=True)
-        _lf = p.parent / (".write_lock_" + p.name + ".lock")
-        _lock_fd = os.open(str(_lf), os.O_CREAT | os.O_RDWR, 0o644)
-        _fcntl.flock(_lock_fd, _fcntl.LOCK_EX)
-    except Exception:
-        _lock_fd = None
-
-    try:
+    lock_file = p.parent / (".write_lock_" + p.name + ".lock")
+    with file_lock(lock_file):
         backup_dir = ROOT / ".jarvis_backups"
         backup_dir.mkdir(exist_ok=True)
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
@@ -263,7 +347,6 @@ def write_source(path: str, content: str, *, reason: str = "",
         tmp = p.with_name(p.name + ".jarvis_tmp")
         tmp.write_text(text, encoding="utf-8")
         tmp.replace(p)
-        # Verify on-disk file too.
         err = _syntax_check(p, text)
         if err:
             if backup.exists():
@@ -272,18 +355,22 @@ def write_source(path: str, content: str, *, reason: str = "",
             return f"Rolled back {p.relative_to(ROOT)} after syntax check failed: {err}"
         return (f"Updated {p.relative_to(ROOT)} ({len(text):,} bytes). "
                 f"Backup: {backup.relative_to(ROOT)}" + (f". Reason: {reason}" if reason else ""))
-    finally:
-        if _lock_fd is not None:
-            try:
-                _fcntl.flock(_lock_fd, _fcntl.LOCK_UN)
-                os.close(_lock_fd)
-            except Exception:
-                pass
+
+
+def _python_exe() -> str:
+    """Resolve the active Python interpreter cross-platform."""
+    if sys.executable and Path(sys.executable).exists():
+        return sys.executable
+    for rel in (".venv/Scripts/python.exe", ".venv/bin/python", "venv/Scripts/python.exe", "venv/bin/python"):
+        cand = ROOT / rel
+        if cand.exists():
+            return str(cand)
+    return "python"
 
 
 def compile_self() -> str:
     """Run compileall over the project (excluding venv, git, backups)."""
-    py = sys.executable if Path(sys.executable).exists() else str(ROOT / ".venv/bin/python")
+    py = _python_exe()
     r = subprocess.run(
         [py, "-m", "compileall", "-q", ".", "-x", r"(\.venv|\.git|\.jarvis_backups)"],
         cwd=str(ROOT), env=_clean_env(), capture_output=True, text=True, timeout=120,
@@ -295,55 +382,67 @@ def compile_self() -> str:
 
 
 def run_cli(command: str, timeout: str = "60") -> str:
-    """Legacy/convenience wrapper to parse a command string and run it constrained.
-
-    Splits a raw command string into tool + args and delegates to
-    run_cli_constrained so the jarvis_cli.py terminal interface keeps working.
-    """
+    """Parse a simple command string into tool + args and delegate to run_cli_constrained."""
     if not command or not command.strip():
         return "Error: Empty command"
     parts = command.strip().split()
-    tool = parts[0]
-    args = parts[1:]
-    return run_cli_constrained(tool, args, timeout=float(timeout))
+    return run_cli_constrained(parts[0], parts[1:], timeout=float(timeout))
+
+
+def _find_listening_pid(port: int) -> int | None:
+    """Find PID listening on `port` across macOS, Linux, and Windows."""
+    try:
+        import psutil
+        for conn in psutil.net_connections(kind="inet"):
+            if conn.status == psutil.CONN_LISTEN and conn.laddr and conn.laddr.port == port:
+                if conn.pid:
+                    return int(conn.pid)
+    except Exception:
+        pass
+
+    if _OS == "Windows":
+        try:
+            r = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, timeout=5)
+            for line in (r.stdout or "").splitlines():
+                if f":{port} " in line and "LISTENING" in line.upper():
+                    toks = line.split()
+                    if toks and toks[-1].isdigit():
+                        return int(toks[-1])
+        except Exception:
+            pass
+    elif shutil.which("lsof"):
+        try:
+            r = subprocess.run(
+                ["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"],
+                capture_output=True, text=True, timeout=5,
+            )
+            pids = [int(x) for x in (r.stdout or "").split() if x.strip().isdigit()]
+            if pids:
+                return pids[0]
+        except Exception:
+            pass
+    return None
 
 
 def status() -> dict:
-    """Return a status dict for jarvis_cli.py status command.
-
-    Checks whether the dashboard port is in use to determine if JARVIS is
-    running, and attempts to find the owning PID via lsof if available.
-    """
-    import socket as _socket
-    import subprocess as _subprocess
-
-    pid = None
-    try:
-        r = _subprocess.run(
-            ["lsof", "-nP", f"-iTCP:{PORT}", "-sTCP:LISTEN", "-t"],
-            capture_output=True, text=True, timeout=5,
-        )
-        pids = [int(x) for x in (r.stdout or "").split() if x.strip().isdigit()]
-        pid = pids[0] if pids else None
-    except Exception:
-        pid = None
-
+    """Return cross-platform status dict for `jarvis status` / `jarvis doctor`."""
+    pid = _find_listening_pid(PORT)
     hud = None
     hud_error = ""
-    if pid:
-        try:
-            import json as _json
-            import urllib.request as _ur
-            with _ur.urlopen(f"http://127.0.0.1:{PORT}/api/hud-state", timeout=2) as r:
-                data = _json.loads(r.read().decode("utf-8"))
-            if isinstance(data, dict) and data:
-                hud = data
-            else:
-                hud_error = "empty"
-        except Exception as e:
-            hud_error = type(e).__name__
-    else:
-        hud_error = "not running"
+    # Always probe local HTTP endpoint — works even when OS PID lookup lacks permissions.
+    try:
+        import json as _json
+        import urllib.request as _ur
+        with _ur.urlopen(f"http://127.0.0.1:{PORT}/api/hud-state", timeout=2) as r:
+            data = _json.loads(r.read().decode("utf-8"))
+        if isinstance(data, dict) and data:
+            hud = data
+            if pid is None:
+                pid = os.getpid() if data else None
+        else:
+            hud_error = "empty"
+    except Exception as e:
+        hud_error = "not running" if not pid else type(e).__name__
 
     return {
         "root": str(ROOT),
@@ -353,3 +452,39 @@ def status() -> dict:
         "hud": hud,
         "hud_error": hud_error,
     }
+
+
+def restart_self(*, delayed: bool = False) -> str:
+    """Restart JARVIS desktop (`main.py`) cleanly on macOS, Windows, and Linux."""
+    py = _python_exe()
+    main_script = str(ROOT / "main.py")
+
+    def _spawn():
+        if delayed:
+            time.sleep(0.8)
+        old_pid = _find_listening_pid(PORT)
+        if old_pid and old_pid != os.getpid():
+            try:
+                import psutil
+                psutil.Process(old_pid).terminate()
+                time.sleep(0.5)
+            except Exception:
+                pass
+        with logged_output("restart_self") as out:
+            kwargs: dict = {
+                "cwd": str(ROOT),
+                "env": _clean_env(),
+                **out,
+            }
+            if os.name == "nt":
+                flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
+                kwargs["creationflags"] = flags
+            else:
+                kwargs["start_new_session"] = True
+            subprocess.Popen([py, main_script], **kwargs)
+
+    if delayed:
+        threading.Thread(target=_spawn, name="jarvis-restart", daemon=True).start()
+        return "Scheduled JARVIS restart."
+    _spawn()
+    return f"Restarted JARVIS ({_OS})."

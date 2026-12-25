@@ -11,13 +11,13 @@ instances never clobber each other's plan state.
 
 from __future__ import annotations
 
-import fcntl
 import os
 import re
 import threading
 from pathlib import Path
 from typing import Any
 
+from core.file_lock import file_lock
 from core.security_guard import strip_credentials
 
 _MAX_STEPS = 6
@@ -53,31 +53,21 @@ def _suggest_tool(clause: str) -> str:
 
 
 class _CrossProcessLock:
-    """fcntl.flock-based lock shared across processes on this machine."""
+    """Cross-platform advisory file lock (POSIX fcntl / Windows msvcrt)."""
 
     def __init__(self, path: Path):
         self._path = path
-        self._fd: int | None = None
+        self._ctx = None
 
     def __enter__(self):
-        try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            self._fd = os.open(str(self._path), os.O_CREAT | os.O_RDWR, 0o644)
-            fcntl.flock(self._fd, fcntl.LOCK_EX)
-        except Exception:
-            # If locking fails (e.g. on a filesystem without fcntl), degrade
-            # gracefully — in-process RLock still protects threads.
-            self._fd = None
+        self._ctx = file_lock(self._path)
+        self._ctx.__enter__()
         return self
 
     def __exit__(self, *exc):
-        if self._fd is not None:
-            try:
-                fcntl.flock(self._fd, fcntl.LOCK_UN)
-                os.close(self._fd)
-            except Exception:
-                pass
-            self._fd = None
+        if self._ctx is not None:
+            self._ctx.__exit__(*exc)
+            self._ctx = None
 
 
 class PlanBoard:

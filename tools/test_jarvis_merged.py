@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import platform
 import sys
 import tempfile
 import unittest
@@ -99,7 +100,10 @@ class AppleCalendarPluginTests(unittest.TestCase):
     def test_plugin_schema_and_empty_query(self) -> None:
         self.assertEqual(cal_plugin.PLUGIN["name"], "apple_calendar")
         out = cal_plugin.run({"mode": "search", "query": ""}, player=None)
-        self.assertIn("keyword", out.lower())
+        if platform.system() == "Darwin":
+            self.assertIn("keyword", out.lower())
+        else:
+            self.assertIn("only available on macos", out.lower())
 
 
 class JarvisRebrandTests(unittest.TestCase):

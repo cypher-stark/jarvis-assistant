@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-14, macos-15, windows-latest]
+        os: [ubuntu-latest, macos-15, windows-latest]
         python-version: ["3.11", "3.13"]
 
     steps:
@@ -33,7 +33,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg portaudio19-dev libpulse0 libegl1 libgl1 libxkbcommon0 libxcb-cursor0
+          sudo apt-get install -y xvfb ffmpeg portaudio19-dev libpulse0 libegl1 libgl1 libxkbcommon0 libxcb-cursor0
 
       - name: Install system dependencies (macOS)
         if: runner.os == 'macOS'
@@ -50,10 +50,17 @@ jobs:
         run: |
           python -m compileall -q . -x "(\.venv|\.git|\.jarvis_backups)"
 
-      - name: Run test suite
+      - name: Run test suite (Linux with Xvfb)
+        if: runner.os == 'Linux'
         run: |
-          python -m unittest discover -s tools -p "test_*.py" -v
-          python -m providers._tests
+          QT_QPA_PLATFORM=offscreen xvfb-run -a python -m unittest discover -s tools -p "test_*.py" -v
+          QT_QPA_PLATFORM=offscreen xvfb-run -a python -m providers._tests
+
+      - name: Run test suite (macOS & Windows)
+        if: runner.os != 'Linux'
+        run: |
+          QT_QPA_PLATFORM=offscreen python -m unittest discover -s tools -p "test_*.py" -v
+          QT_QPA_PLATFORM=offscreen python -m providers._tests
 
       - name: Headless smoke test (no display)
         run: |

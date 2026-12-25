@@ -19,17 +19,18 @@ Safety:
 
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import json
 import os
 import re
+import sys
 import threading
 import time
 from pathlib import Path
 from typing import Any
 
 from core import self_build
+from core.file_lock import file_lock
 from core.mac_auth import require_admin_for_edit
 from core.security_guard import strip_credentials
 
@@ -67,34 +68,20 @@ def _file_hash(path: Path) -> str:
 
 
 def _append_log(entry: dict[str, Any]) -> None:
-    # Thread lock + cross-process fcntl lock so two JARVIS processes never
+    # Thread lock + cross-process lock so two JARVIS processes never
     # interleave self-improvement log entries.
-    with _LOCK:
-        try:
-            _CROSS_LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
-            _fd = os.open(str(_CROSS_LOCK_FILE), os.O_CREAT | os.O_RDWR, 0o644)
-            fcntl.flock(_fd, fcntl.LOCK_EX)
-        except Exception:
-            _fd = None
-        try:
-            BASE.joinpath("memory").mkdir(parents=True, exist_ok=True)
-            tmp = LOG_PATH.with_suffix(".tmp")
-            lines: list[str] = []
-            if LOG_PATH.is_file():
-                try:
-                    lines = LOG_PATH.read_text(encoding="utf-8", errors="replace").splitlines()[-49:]
-                except Exception:
-                    lines = []
-            lines.append(json.dumps(entry, ensure_ascii=False))
-            tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
-            tmp.replace(LOG_PATH)
-        finally:
-            if _fd is not None:
-                try:
-                    fcntl.flock(_fd, fcntl.LOCK_UN)
-                    os.close(_fd)
-                except Exception:
-                    pass
+    with _LOCK, file_lock(_CROSS_LOCK_FILE):
+        BASE.joinpath("memory").mkdir(parents=True, exist_ok=True)
+        tmp = LOG_PATH.with_suffix(".tmp")
+        lines: list[str] = []
+        if LOG_PATH.is_file():
+            try:
+                lines = LOG_PATH.read_text(encoding="utf-8", errors="replace").splitlines()[-49:]
+            except Exception:
+                lines = []
+        lines.append(json.dumps(entry, ensure_ascii=False))
+        tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        tmp.replace(LOG_PATH)
 
 
 def scan_improvements() -> list[dict[str, str]]:
@@ -144,31 +131,17 @@ def apply_one(file_rel: str, pattern: str, reason: str = "") -> str:
         if bad in _check.lower():
             return f"Refused: protected path ({file_rel})."
 
-    # Cross-process lock: only one self-improvement apply at a time, machine-wide.
-    _lock_fd = None
-    try:
-        _CROSS_LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
-        _lock_fd = os.open(str(_CROSS_LOCK_FILE), os.O_CREAT | os.O_RDWR, 0o644)
-        fcntl.flock(_lock_fd, fcntl.LOCK_EX)
-    except Exception:
-        _lock_fd = None
-
-    try:
+    with file_lock(_CROSS_LOCK_FILE):
         before_text = target.read_text(encoding="utf-8", errors="replace")
         before_hash = _file_hash(target)
 
-        # Find matching pattern
         pat = next((p for p in _SAFE_PATTERNS if p["name"] == pattern), None)
         if not pat:
             return f"Unknown pattern: {pattern}"
 
-        new_text = re.sub(pat["find"], lambda m: m.group(0), before_text)  # placeholder — real edits below
-        # The patterns above are detection-only; real edits are hand-written per pattern
-        # to keep them auditable and safe. Auto-apply only the trivial ones.
         if pattern == "bare_except_to_exception":
             new_text = re.sub(r"except:\n", "except Exception:\n", before_text)
         elif pattern == "add_missing_timeout_to_subprocess":
-            # Add timeout=30 to subprocess.run( ... ) calls missing a timeout kwarg
             def _add_timeout(m: re.Match[str]) -> str:
                 inner = m.group(1)
                 if "timeout" in inner:
@@ -181,19 +154,18 @@ def apply_one(file_rel: str, pattern: str, reason: str = "") -> str:
         if new_text == before_text:
             return f"No change needed for {file_rel} ({pattern})."
 
-        # Write via safe self_build (backup + syntax check)
         try:
             self_build.write_source(file_rel, new_text, reason=reason or f"self-improvement: {pattern}")
         except Exception as exc:
             return f"Write refused/failed: {exc}"
 
-        # Test-gate: run the test suite
-        import subprocess, sys
+        import subprocess
         result = subprocess.run(
-            [str(BASE / ".venv" / "bin" / "python"), "-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py"],
+            [sys.executable, "-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py"],
+            cwd=str(BASE),
             capture_output=True, text=True, timeout=120,
         )
-        tests_ok = ("OK" in result.stdout and "FAILED" not in result.stdout)
+        tests_ok = result.returncode == 0 and ("OK" in result.stdout or "OK" in result.stderr)
 
         after_hash = _file_hash(target)
         entry = {
@@ -208,7 +180,6 @@ def apply_one(file_rel: str, pattern: str, reason: str = "") -> str:
         }
 
         if not tests_ok:
-            # Rollback immediately
             try:
                 self_build.write_source(file_rel, before_text, reason=f"rollback: {pattern} broke tests")
                 entry["rolled_back"] = True
@@ -219,13 +190,6 @@ def apply_one(file_rel: str, pattern: str, reason: str = "") -> str:
         if entry["rolled_back"]:
             return f"Change to {file_rel} broke tests — automatically rolled back."
         return f"Applied {pattern} to {file_rel} — tests pass. Reason: {reason or '(none)'}"
-    finally:
-        if _lock_fd is not None:
-            try:
-                fcntl.flock(_lock_fd, fcntl.LOCK_UN)
-                os.close(_lock_fd)
-            except Exception:
-                pass
 
 
 def edit_foundational(file_rel: str, content: str, reason: str = "",
@@ -284,12 +248,13 @@ def edit_foundational(file_rel: str, content: str, reason: str = "",
         return result
 
     # Test-gate: run the test suite
-    import subprocess, sys
+    import subprocess
     result_tests = subprocess.run(
-        [str(BASE / ".venv" / "bin" / "python"), "-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py"],
+        [sys.executable, "-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py"],
+        cwd=str(BASE),
         capture_output=True, text=True, timeout=120,
     )
-    tests_ok = ("OK" in result_tests.stdout and "FAILED" not in result_tests.stdout)
+    tests_ok = result_tests.returncode == 0 and ("OK" in result_tests.stdout or "OK" in result_tests.stderr)
 
     after_hash = _file_hash(target)
     entry = {

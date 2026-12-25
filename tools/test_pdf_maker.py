@@ -156,7 +156,7 @@ class TestPdfBuilder(unittest.TestCase):
             self.assertTrue(out.is_file())
 
     def test_browser_control_blocks_missing_file_url(self):
-        missing_url = "file:///Users/malikv/Downloads/__definitely_missing_jarvis_test__.pdf"
+        missing_url = (Path.home() / "Downloads" / "__definitely_missing_jarvis_test__.pdf").as_uri()
         res = browser_control._open_native(missing_url, None)
         self.assertIn("status=failed", res)
         self.assertIn("does not exist", res)

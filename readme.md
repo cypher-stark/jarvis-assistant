@@ -82,19 +82,24 @@ A real-time voice AI that hears, speaks, sees, and controls your computer. Built
 
 ---
 
-## 🚀 Quick Start
+## 🚀 Quick Start (Windows · macOS · Linux)
 
 ```bash
 # Clone
 git clone https://github.com/cypher-stark/jarvis-assistant.git
 cd jarvis-assistant
 
-# Install dependencies
-pip install -r requirements.txt
+# One-time setup (installs OS-specific packages + Playwright browsers)
+python setup.py
 
-# Add your Gemini API key to config/api_keys.json (never committed)
-# Then launch:
-./start-jarvis.command
+# Launch on your OS:
+./start-jarvis.command        # macOS
+./start-jarvis.sh             # Linux / macOS
+start-jarvis.bat              # Windows
+
+# Terminal CLI anywhere:
+./jarvis status               # macOS / Linux
+jarvis.bat status             # Windows
 ```
 
 **First boot:** opens straight to the setup screen. Nothing secret is in the repo — `config/api_keys.json`, TLS certs, WhatsApp sessions, and OAuth tokens are all gitignored.
@@ -106,16 +111,18 @@ pip install -r requirements.txt
 Your own backend + a native Android client — **no QR pairing, no token by default, no Gemini key inside the APK**.
 
 ```bash
-# 1. Start the personal server on your Mac (Tailscale IP if available, else 127.0.0.1)
-./start-personal-server.command
+# 1. Start the personal server (Tailscale IP if available, else 127.0.0.1)
+./start-personal-server.command   # macOS
+./start-personal-server.sh        # Linux / macOS
+start-personal-server.bat         # Windows
 
 # 2. Point JARVIS's continuum_ask plugin at the same server
-CONTINUUM_URL=http://127.0.0.1:8765 ./start-jarvis.command
+CONTINUUM_URL=http://127.0.0.1:8765 ./start-jarvis.sh
 # or launch both together:
-JARVIS_PERSONAL_SERVER=1 ./start-jarvis.command
+JARVIS_PERSONAL_SERVER=1 ./start-jarvis.sh   # Windows: set JARVIS_PERSONAL_SERVER=1 && start-jarvis.bat
 
 # 3. Open android/ in Android Studio and press ▶ Run
-#    In the app's ⚙ settings set Server URL = http://<Mac-Tailscale-or-LAN-IP>:8765
+#    In the app's ⚙ settings set Server URL = http://<Host-Tailscale-or-LAN-IP>:8765
 ```
 
 - API contract: `POST /api/assistant/quick` with `{"prompt", "deviceLabel", "thinkingLevel"}` → `{"reply"}`.
