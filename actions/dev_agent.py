@@ -21,6 +21,7 @@ PROJECTS_DIR     = Path.home() / "Desktop" / "JarvisProjects"
 MAX_FIX_ATTEMPTS = 5
 # Model choice, timeout and fallback ladder all live in core/gemini.py.
 from core import gemini
+from core.child_log import logged_output
 
 MODEL_PLANNER    = gemini.SMART
 MODEL_WRITER     = gemini.SMART
@@ -302,18 +303,19 @@ def _install_dependencies(dependencies: list[str], project_dir: Path) -> str:
 
 def _open_vscode(project_dir: Path) -> bool:
     vscode_candidates = [
-        "code",
-        rf"C:\Users\{Path.home().name}\AppData\Local\Programs\Microsoft VS Code\bin\code.cmd",
+        shutil.which("code"),
+        "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code",
+        "/usr/bin/code",
+        "/snap/bin/code",
+        str(Path.home() / "AppData" / "Local" / "Programs" / "Microsoft VS Code" / "bin" / "code.cmd"),
         r"C:\Program Files\Microsoft VS Code\bin\code.cmd",
     ]
     for cmd in vscode_candidates:
+        if not cmd or not Path(cmd).exists():
+            continue
         try:
-            subprocess.Popen(
-                [cmd, str(project_dir)],
-                shell=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL
-            )
+            with logged_output("dev_agent_vscode") as out:
+                subprocess.Popen([cmd, str(project_dir)], **out)
             time.sleep(1.5)
             print(f"[DevAgent] 💻 VSCode opened: {project_dir}")
             return True

@@ -6,6 +6,7 @@ import time
 from pathlib import Path
 
 from core import outcome
+from core.child_log import logged_output
 from core.lazyimport import LazyModule, installed
 
 # Imported on first USE, not at launch — see core/lazyimport.py. PAUSE is 0.06
@@ -102,11 +103,8 @@ def _open_app(app_name: str) -> bool:
                 [app_name.lower()],
             ]:
                 try:
-                    subprocess.Popen(
-                        launcher,
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,
-                    )
+                    with logged_output("send_message_launch") as out:
+                        subprocess.Popen(launcher, **out)
                     launched = True
                     break
                 except FileNotFoundError:

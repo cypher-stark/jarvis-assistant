@@ -7,13 +7,17 @@ with zero cloud dependency.
 
 from __future__ import annotations
 
+import os
 import platform
 import re
+import shutil
 import subprocess
 import threading
 from typing import Callable
 
 import numpy as np
+
+from core.child_log import logged_output
 
 _stt_lock = threading.Lock()
 _whisper_model = None
@@ -106,6 +110,52 @@ def stop() -> None:
             pass
 
 
+def _build_tts_command(spoken: str, voice: str, rate: int) -> tuple[list[str], dict[str, str] | None] | None:
+    """Build an OS-native, non-shell offline TTS command for macOS, Windows, or Linux."""
+    system = platform.system()
+    if system == "Darwin":
+        if not shutil.which("say"):
+            return None
+        cmd = ["say", "-r", str(int(rate))]
+        if voice:
+            cmd.extend(["-v", voice])
+        cmd.append(spoken)
+        return cmd, None
+
+    if system == "Windows":
+        ps = shutil.which("powershell") or shutil.which("pwsh")
+        if not ps:
+            return None
+        # Pass text via environment variable to avoid PowerShell quoting/injection.
+        sapi_rate = max(-10, min(10, round((int(rate) - 175) / 20)))
+        script = (
+            "Add-Type -AssemblyName System.Speech; "
+            "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+            f"$s.Rate = {sapi_rate}; "
+            "if ($env:JARVIS_TTS_VOICE) { try { $s.SelectVoice($env:JARVIS_TTS_VOICE) } catch {} }; "
+            "$s.Speak($env:JARVIS_TTS_TEXT)"
+        )
+        env = dict(os.environ)
+        env["JARVIS_TTS_TEXT"] = spoken
+        if voice:
+            env["JARVIS_TTS_VOICE"] = voice
+        return [ps, "-NoProfile", "-NonInteractive", "-Command", script], env
+
+    # Linux: espeak-ng, espeak, or speech-dispatcher (spd-say)
+    for exe in ("espeak-ng", "espeak"):
+        path = shutil.which(exe)
+        if path:
+            cmd = [path, "-s", str(int(rate))]
+            if voice:
+                cmd.extend(["-v", voice])
+            cmd.append(spoken)
+            return cmd, None
+    spd = shutil.which("spd-say")
+    if spd:
+        return [spd, "-w", spoken], None
+    return None
+
+
 def speak(
     text: str,
     *,
@@ -114,16 +164,16 @@ def speak(
     on_start: Callable[[], None] | None = None,
     on_done: Callable[[], None] | None = None,
 ) -> bool:
-    """Speak text offline using macOS native `say` (interruptible, non-shell)."""
+    """Speak text offline using native OS TTS (macOS say, Windows SAPI, Linux espeak)."""
     spoken = clean_for_speech(text)
-    if not spoken or platform.system() != "Darwin":
+    if not spoken:
         return False
+    built = _build_tts_command(spoken, voice, rate)
+    if not built:
+        return False
+    cmd, extra_env = built
 
     stop()
-    cmd = ["say", "-r", str(int(rate))]
-    if voice:
-        cmd.extend(["-v", voice])
-    cmd.append(spoken)
 
     def _run():
         global _tts_proc
@@ -131,7 +181,13 @@ def speak(
         try:
             if on_start:
                 on_start()
-            proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            with logged_output("offline_voice") as out:
+                kwargs = dict(out)
+                if extra_env is not None:
+                    kwargs["env"] = extra_env
+                if platform.system() == "Windows":
+                    kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                proc = subprocess.Popen(cmd, **kwargs)
             with _tts_lock:
                 _tts_proc = proc
             proc.wait(timeout=60)

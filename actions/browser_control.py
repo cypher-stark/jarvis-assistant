@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
 from core import appidentity, outcome
+from core.child_log import logged_output
 
 # Importing playwright cost 198 ms at every launch, paid by action discovery
 # whether or not a browser was ever opened. It is the second-largest import in
@@ -556,10 +557,11 @@ def _open_native(url: str, browser_name: Optional[str]) -> str:
                 exe = _find_exe_windows(_WIN_EXE_HINTS.get(name, name))
         if exe:
             try:
-                subprocess.Popen(
-                    [exe] + _launch_flags(name) + ([url] if url else []),
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                )
+                with logged_output("browser_native") as out:
+                    subprocess.Popen(
+                        [exe] + _launch_flags(name) + ([url] if url else []),
+                        **out,
+                    )
                 return _native_outcome(name, url)
             except Exception as e:
                 print(f"[Browser] Native launch failed for {name}: {e}")
@@ -577,10 +579,8 @@ def _open_native(url: str, browser_name: Optional[str]) -> str:
         elif _OS == "Darwin":
             subprocess.run(["open", url], check=True, timeout=10)
         else:
-            subprocess.Popen(
-                ["xdg-open", url],
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            )
+            with logged_output("browser_xdg_open") as out:
+                subprocess.Popen(["xdg-open", url], **out)
         # HANDED TO THE OPERATING SYSTEM, NOT CONFIRMED.
         #
         # os.startfile / open / xdg-open all return as soon as the request is

@@ -44,6 +44,7 @@ import time
 from typing import Optional
 
 from core import appidentity, installed_apps, outcome
+from core.child_log import logged_output
 from core.lazyimport import LazyModule, installed
 from memory.config_manager import get_assistant_name
 
@@ -136,11 +137,8 @@ def _launch_windows(app_name: str) -> bool:
     resolved = shutil.which(app_name)
     if resolved:
         try:
-            subprocess.Popen(
-                [resolved],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
+            with logged_output("open_app") as out:
+                subprocess.Popen([resolved], **out)
             return True
         except Exception as exc:
             print(f"[open_app] Popen failed for {resolved!r}: {exc}")
@@ -180,9 +178,8 @@ def _launch_macos(app_name: str) -> bool:
     binary = shutil.which(app_name) or shutil.which(app_name.lower())
     if binary:
         try:
-            subprocess.Popen(
-                [binary], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-            )
+            with logged_output("open_app_binary") as out:
+                subprocess.Popen([binary], **out)
             return True
         except Exception:
             pass
@@ -207,9 +204,8 @@ def _launch_linux(app_name: str) -> bool:
             if not path:
                 continue
             try:
-                subprocess.Popen(
-                    [path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-                )
+                with logged_output("open_app_terminal") as out:
+                    subprocess.Popen([path], **out)
                 return True
             except Exception:
                 continue
@@ -222,9 +218,8 @@ def _launch_linux(app_name: str) -> bool:
     )
     if binary:
         try:
-            subprocess.Popen(
-                [binary], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-            )
+            with logged_output("open_app_binary") as out:
+                subprocess.Popen([binary], **out)
             return True
         except Exception:
             pass

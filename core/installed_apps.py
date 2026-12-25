@@ -47,6 +47,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from core.appidentity import fold
+from core.child_log import logged_output
 
 _OS = platform.system()
 
@@ -235,8 +236,8 @@ def _launch_desktop(app: App) -> bool:
         if not shutil.which(cmd[0]):
             continue
         try:
-            r = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                               stderr=subprocess.DEVNULL, timeout=15)
+            with logged_output("installed_apps_launcher") as out:
+                r = subprocess.run(cmd, stdin=subprocess.DEVNULL, timeout=15, **out)
         except (OSError, subprocess.SubprocessError):
             continue
         if r.returncode == 0:
@@ -247,8 +248,9 @@ def _launch_desktop(app: App) -> bool:
     argv = _exec_argv(entry.get("Exec", ""))
     if not argv or not shutil.which(argv[0]):
         return False
-    subprocess.Popen(argv, cwd=entry.get("Path") or None, stdin=subprocess.DEVNULL,
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    with logged_output("installed_apps_desktop") as out:
+        subprocess.Popen(argv, cwd=entry.get("Path") or None, stdin=subprocess.DEVNULL,
+                         start_new_session=True, **out)
     return True
 
 
@@ -422,13 +424,13 @@ def launch(app: App) -> bool:
     """Start it the way the system starts it from its own menu. No shell."""
     try:
         if app.kind == "appid":
-            subprocess.Popen(["explorer.exe", f"shell:AppsFolder\\{app.launch}"],
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            with logged_output("installed_apps_appid") as out:
+                subprocess.Popen(["explorer.exe", f"shell:AppsFolder\\{app.launch}"], **out)
         elif app.kind == "path":
             os.startfile(app.launch)                  # noqa: S606 - a shortcut, no shell
         elif app.kind == "bundle":
-            subprocess.Popen(["open", app.launch], stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL)
+            with logged_output("installed_apps_bundle") as out:
+                subprocess.Popen(["open", app.launch], **out)
         elif app.kind == "desktop":
             if not _launch_desktop(app):
                 print(f"[installed_apps] {app.name!r}: nothing here could start {app.launch}.desktop")
