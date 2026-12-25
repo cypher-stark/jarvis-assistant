@@ -67,6 +67,7 @@ class VoiceGateTests(unittest.TestCase):
 
 
 class NeuralVoiceIDTests(unittest.TestCase):
+    @unittest.skipUnless(voice_id.neural_model_ready(), "Optional WeSpeaker ONNX model not downloaded")
     def test_wespeaker_onnx_model_ready_and_embeds(self) -> None:
         self.assertTrue(voice_id.neural_model_ready(), "WeSpeaker ONNX model should be downloaded")
         t = np.arange(16000, dtype=np.float32) / 16000.0

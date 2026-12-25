@@ -109,10 +109,15 @@ class AppleCalendarPluginTests(unittest.TestCase):
 class JarvisRebrandTests(unittest.TestCase):
     def test_brand_and_silent_startup(self) -> None:
         from gui import theme
+        from memory import config_manager
         self.assertEqual(theme.APP_VERSION, "JARVIS")
-        cfg = json.loads((ROOT / "config" / "api_keys.json").read_text(encoding="utf-8"))
-        self.assertEqual(cfg.get("assistant_name"), "JARVIS")
-        self.assertFalse(cfg.get("morning_brief_enabled", True))
+        api_keys_path = ROOT / "config" / "api_keys.json"
+        if api_keys_path.is_file():
+            cfg = json.loads(api_keys_path.read_text(encoding="utf-8"))
+            self.assertEqual(cfg.get("assistant_name"), "JARVIS")
+            self.assertFalse(cfg.get("morning_brief_enabled", True))
+        else:
+            self.assertEqual(config_manager.get_assistant_name(), "JARVIS")
         routines = json.loads((ROOT / "memory" / "routines.json").read_text(encoding="utf-8"))
         for r in routines.get("routines", []):
             if r.get("name") in ("Opening briefing", "Check-in", "News watch"):

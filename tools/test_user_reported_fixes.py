@@ -41,7 +41,8 @@ class VoiceIdModelIsolationTests(unittest.TestCase):
 class WholeMacFileSearchTests(unittest.TestCase):
     def test_find_uses_spotlight_across_whole_mac(self):
         fake_hits = ["📄 invoice.pdf (12.0 KB) — /Volumes/Drive/Docs"]
-        with mock.patch.object(file_controller, "_spotlight_find", return_value=fake_hits) as spot:
+        with mock.patch.object(file_controller, "_OS", "Darwin"), \
+             mock.patch.object(file_controller, "_spotlight_find", return_value=fake_hits) as spot:
             out = file_controller.find_files(name="invoice", path="mac")
             spot.assert_called_once_with("invoice", "", 20)
             self.assertIn("Spotlight", out)

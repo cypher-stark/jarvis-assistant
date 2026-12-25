@@ -52,19 +52,25 @@ jobs:
 
       - name: Run test suite (Linux with Xvfb)
         if: runner.os == 'Linux'
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: |
-          QT_QPA_PLATFORM=offscreen xvfb-run -a python -m unittest discover -s tools -p "test_*.py" -v
-          QT_QPA_PLATFORM=offscreen xvfb-run -a python -m providers._tests
+          xvfb-run -a python -m unittest discover -s tools -p "test_*.py" -v
+          xvfb-run -a python -m providers._tests
 
       - name: Run test suite (macOS & Windows)
         if: runner.os != 'Linux'
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: |
-          QT_QPA_PLATFORM=offscreen python -m unittest discover -s tools -p "test_*.py" -v
-          QT_QPA_PLATFORM=offscreen python -m providers._tests
+          python -m unittest discover -s tools -p "test_*.py" -v
+          python -m providers._tests
 
       - name: Headless smoke test (no display)
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: |
-          python -c "import os; os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen'); from dashboard.server import DashboardServer; d = DashboardServer(); print('DashboardServer instantiated OK:', d.get_url())"
+          python -c "from dashboard.server import DashboardServer; d = DashboardServer(); print('DashboardServer instantiated OK:', d.get_url())"
 
       - name: Verify no syntax errors in core Python files
         run: |
