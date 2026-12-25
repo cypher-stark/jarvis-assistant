@@ -3002,7 +3002,7 @@ class MainWindow(QMainWindow):
         b.setToolTip("What the assistant remembers")
         b.clicked.connect(self._open_memory_panel)
         b = dock.add_button(DockButton("orb", "3D ORB"))
-        b.setToolTip("Open 3D Orb HUD in browser")
+        b.setToolTip("Focus the native 3D Orb HUD")
         b.clicked.connect(self._open_orb_hud)
         self._fs_btn = dock.add_button(DockButton("expand", "SCREEN"))
         self._fs_btn.setToolTip("Fullscreen  [F11]")

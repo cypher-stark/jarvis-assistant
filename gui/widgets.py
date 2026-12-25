@@ -1393,35 +1393,66 @@ class ArcLogo(QWidget):
 
 
 class StateChip(QWidget):
-    """What the assistant is doing, in the middle of the header."""
+    """What the assistant is doing, in the middle of the header — a live
+    capsule with a pulsing ring while active and a tiny activity equalizer."""
 
     _COLOURS = {"LISTENING": "ACC", "SPEAKING": "PRI", "THINKING": "ACC2",
                 "PROCESSING": "ACC2", "MUTED": "MUTED_C"}
+    _ACTIVE = ("LISTENING", "SPEAKING", "THINKING", "PROCESSING")
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._state = "INITIALISING"
+        self._t0 = time.monotonic()
         self.setFixedSize(196, 34)
+        # Pulse only while something is actually happening — idle costs nothing.
+        self._pulse = QTimer(self)
+        self._pulse.setInterval(50)
+        self._pulse.timeout.connect(self._tick)
+        self._pulse.start()
+
+    def _tick(self):
+        try:
+            if self._state in self._ACTIVE and self.isVisible():
+                self.update()
+        except RuntimeError:
+            pass
 
     def set_state(self, state: str) -> None:
         state = str(state or "").upper()
         if state != self._state:
             self._state = state
+            self._t0 = time.monotonic()
             self.update()
 
     def paintEvent(self, _):
-        """macOS Control Center capsule status pill."""
+        """macOS Control Center capsule status pill with live pulse."""
         p = QPainter(self)
         if not p.isActive():
             return
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         W, H = self.width(), self.height()
+        active = self._state in self._ACTIVE
         col_name = self._COLOURS.get(self._state, "GREEN")
         col = qcol(C.GREEN if self._state == "LISTENING" else getattr(C, col_name, C.PRI))
         pill = QRectF(4.0, 4.0, W - 8.0, H - 8.0)
+        # Soft accent wash inside the capsule while active.
         p.setBrush(QBrush(qcol(C.PANEL2)))
-        p.setPen(QPen(with_alpha(C.WHITE, 0.14), 1))
+        p.setPen(QPen(with_alpha(col if active else C.WHITE, 0.34 if active else 0.14), 1))
         p.drawRoundedRect(pill, pill.height() / 2.0, pill.height() / 2.0)
+        if active:
+            wash = QLinearGradient(pill.left(), 0, pill.right(), 0)
+            wash.setColorAt(0.0, with_alpha(col, 0.16))
+            wash.setColorAt(0.55, with_alpha(col, 0.03))
+            wash.setColorAt(1.0, with_alpha(col, 0.0))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QBrush(wash))
+            p.drawRoundedRect(pill.adjusted(1.0, 1.0, -1.0, -1.0),
+                              pill.height() / 2.0 - 1.0, pill.height() / 2.0 - 1.0)
+            ph = ((time.monotonic() - self._t0) % 1.5) / 1.5
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(with_alpha(col, (1.0 - ph) * 0.55), 1.2))
+            p.drawEllipse(QPointF(22, H / 2), 3.6 + ph * 9.0, 3.6 + ph * 9.0)
         # Soft live dot glow
         g = QRadialGradient(22, H / 2, 8)
         g.setColorAt(0, with_alpha(col, 0.7))
@@ -1434,22 +1465,108 @@ class StateChip(QWidget):
         label = self._state.capitalize() if self._state else "Ready"
         p.setFont(px_font(12, QFont.Weight.DemiBold, spacing=0.3))
         p.setPen(QPen(qcol(C.TEXT)))
-        p.drawText(QRectF(36, 0, W - 46, H), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
-                   p.fontMetrics().elidedText(label, Qt.TextElideMode.ElideRight, int(W - 46)))
+        room = int(W - 36 - 52)
+        p.drawText(QRectF(36, 0, room, H), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                   p.fontMetrics().elidedText(label, Qt.TextElideMode.ElideRight, room))
+        # Tiny activity equalizer on the right edge of the capsule.
+        tt = time.monotonic() - self._t0
+        for i in range(5):
+            if active and self._state != "MUTED":
+                v = 0.35 + 0.65 * abs(math.sin(tt * (4.5 + i * 1.3) + i * 1.1))
+                bh = 3.0 + 9.0 * v
+            else:
+                bh = 3.0 + (2.0 if i % 2 else 0.0)
+            bx = W - 43.0 + i * 5.0
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QBrush(with_alpha(col, 0.85 if active else 0.32)))
+            p.drawRoundedRect(QRectF(bx, H / 2 - bh / 2, 2.6, bh), 1.3, 1.3)
         p.end()
 
 
 class HeaderBar(QWidget):
-    """Unified macOS Sequoia toolbar ground — clean matte surface & hairline divider."""
+    """Unified macOS Sequoia toolbar ground — matte glass surface, accent wash,
+    animated twin light sweeps along the divider and corner micro-brackets."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._t0 = time.monotonic()
+        self._fx = QTimer(self)
+        self._fx.setInterval(60)
+        self._fx.timeout.connect(self._fx_tick)
+        self._fx.start()
+
+    def _fx_tick(self):
+        try:
+            if not self.isVisible():
+                return
+            from gui.look import LOOK
+            if LOOK.hud and LOOK.motion > 0:
+                self.update()
+        except RuntimeError:
+            pass
 
     def paintEvent(self, _):
         p = QPainter(self)
         if not p.isActive():
             return
         W, H = self.width(), self.height()
-        p.fillRect(QRectF(0, 0, W, H), with_alpha(C.PANEL, 0.94))
-        p.setPen(QPen(with_alpha(C.WHITE, 0.08), 1))
+        from gui.look import LOOK
+        hud = LOOK.hud
+        bg = QLinearGradient(0, 0, 0, H)
+        if hud:
+            bg.setColorAt(0.0, with_alpha(C.PANEL2, 0.96))
+            bg.setColorAt(0.55, with_alpha(C.PANEL, 0.96))
+            bg.setColorAt(1.0, with_alpha(C.BG, 0.94))
+        else:
+            bg.setColorAt(0.0, with_alpha(C.PANEL, 0.94))
+            bg.setColorAt(1.0, with_alpha(C.PANEL, 0.94))
+        p.fillRect(QRectF(0, 0, W, H), QBrush(bg))
+        if hud:
+            gk = min(1.7, max(0.4, LOOK.glow))
+            wash = QRadialGradient(54, H * 0.55, min(W * 0.55, 430.0))
+            wash.setColorAt(0.0, with_alpha(C.PRI, 0.11 * gk))
+            wash.setColorAt(1.0, with_alpha(C.PRI, 0.0))
+            p.fillRect(QRectF(0, 0, W, H), QBrush(wash))
+            if LOOK.get("scanlines", True):
+                p.setPen(QPen(with_alpha(C.PRI, 0.028), 1))
+                yy = 2.0
+                while yy < H - 2:
+                    p.drawLine(QLineF(0, yy, W, yy))
+                    yy += 3.0
+        p.setPen(QPen(with_alpha(C.WHITE, 0.07), 1))
+        p.drawLine(QLineF(0, 0.5, W, 0.5))
+        p.setPen(QPen(with_alpha(C.WHITE, 0.10 if hud else 0.08), 1))
         p.drawLine(QLineF(0, H - 0.5, W, H - 0.5))
+        if hud:
+            p.setPen(QPen(with_alpha(C.PRI, 0.30), 1))
+            p.drawLine(QLineF(0, H - 1.4, W, H - 1.4))
+            motion = LOOK.motion
+            if motion > 0:
+                t = (time.monotonic() - self._t0) * (0.55 + 0.45 * motion)
+                f = (t * 0.085) % 1.0
+                travel = f * (W + 260.0) - 130.0
+                seg = QLinearGradient(travel - 130.0, 0, travel + 130.0, 0)
+                seg.setColorAt(0.0, with_alpha(C.PRI, 0.0))
+                seg.setColorAt(0.5, with_alpha(C.ACC, 0.85))
+                seg.setColorAt(1.0, with_alpha(C.PRI, 0.0))
+                p.setPen(QPen(QBrush(seg), 1.6))
+                p.drawLine(QLineF(max(0.0, travel - 130.0), H - 1.4,
+                                  min(float(W), travel + 130.0), H - 1.4))
+                f2 = (t * 0.052 + 0.45) % 1.0
+                tr2 = W - (f2 * (W + 200.0) - 100.0)
+                seg2 = QLinearGradient(tr2 - 90.0, 0, tr2 + 90.0, 0)
+                seg2.setColorAt(0.0, with_alpha(C.ACC, 0.0))
+                seg2.setColorAt(0.5, with_alpha(C.ACC, 0.32))
+                seg2.setColorAt(1.0, with_alpha(C.ACC, 0.0))
+                p.setPen(QPen(QBrush(seg2), 1.0))
+                p.drawLine(QLineF(max(0.0, tr2 - 90.0), H - 2.8,
+                                  min(float(W), tr2 + 90.0), H - 2.8))
+            p.setPen(QPen(with_alpha(C.PRI, 0.45), 1.4))
+            for left in (True, False):
+                x0 = 4.0 if left else W - 4.0
+                dx = 1.0 if left else -1.0
+                p.drawLine(QLineF(x0, H - 10.0, x0, H - 4.0))
+                p.drawLine(QLineF(x0, H - 4.0, x0 + dx * 6.0, H - 4.0))
         p.end()
 
 

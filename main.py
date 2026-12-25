@@ -3069,9 +3069,29 @@ class JarvisLive:
             desktop_state = str(self.ui._win.hud.state or "ACTIVE")
         except Exception:
             desktop_state = "ACTIVE"
+        try:
+            from gui.theme import C
+            accent = str(C.PRI)
+        except Exception:
+            accent = "#a3afff"
+        try:
+            from gui.look import LOOK
+            look = {
+                "motion": float(LOOK.motion),
+                "glow": int(LOOK.get("glow", 70)),
+                "scanlines": bool(LOOK.get("scanlines", True)),
+                "backdrop": str(LOOK.get("backdrop", "grid")),
+            }
+        except Exception:
+            look = {}
+        try:
+            net = str(self.ui._win.hud._ro[2] or "")
+        except Exception:
+            net = ""
         return {
             "cpu": cpu,
             "ram": ram,
+            "net": net,
             "muted": bool(self.ui.muted),
             "awake": bool(getattr(self, "_awake", True)),
             "wake_enabled": bool(getattr(self, "_wake_enabled", False)),
@@ -3081,6 +3101,8 @@ class JarvisLive:
             "engine": self._engine_mode(),
             "state": desktop_state,
             "assistant": self._asst_name,
+            "accent": accent,
+            "look": look,
         }
 
     def _on_hud_action(self, action: str) -> dict:

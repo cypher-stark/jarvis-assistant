@@ -538,65 +538,251 @@ class HudCanvas(QWidget):
         return cx, band_t + band_h / 2.0, r
 
     def _paint_orb_frame(self, p: QPainter, cx: float, cy: float, r: float) -> None:
-        """Understated instrumentation framing for the embedded 3D Ultron orb.
+        """Multi-layer instrumentation framing for the embedded 3D Ultron orb.
 
         The orb itself is WebGL, composited transparently above this layer;
-        these are only the HUD's own light, graduations and state-driven arcs
-        that tie it into the native Qt design — never a second drawn orb."""
+        these are only the HUD's own light, graduations, meters and state-driven
+        arcs that tie it into the native Qt design — never a second drawn orb.
+        Layers from the outside in: orbit ring, bearing scale with degree marks,
+        corner brackets, sweep arcs with a tracer head, CPU/MEM meters, a live
+        radial voice spectrum and cardinal registration marks."""
+        from gui.look import LOOK
         t = self._mphase
         amp = self._amp_disp
-        col = qcol(C.MUTED_C if self.muted else C.PRI)
-        acc = qcol(C.MUTED_C if self.muted else (C.ACC if self.speaking else C.PRI))
-        live = (self.speaking or amp > 0.04) and not self.muted
+        gk = LOOK.glow
+        chrome = bool(LOOK.get("hud_chrome", True))
+        muted = self.muted
+        if muted:
+            col = acc = qcol(C.MUTED_C)
+        elif self.speaking:
+            col, acc = qcol(C.PRI), qcol(C.AMB)
+        elif self.state in ("THINKING", "PROCESSING"):
+            col, acc = qcol(C.PRI), qcol(C.ACC2)
+        elif self.state == "LISTENING":
+            col, acc = qcol(C.PRI), qcol(C.ACC)
+        else:
+            col, acc = qcol(C.PRI), qcol(C.PRI)
+        live = (self.speaking or amp > 0.04) and not muted
+        hot = acc if live else col
 
-        # A soft pool of light under the orb so it sits in the HUD atmosphere.
-        halo = QRadialGradient(cx, cy, r * 1.32)
-        halo.setColorAt(0.0, with_alpha(col, 0.10 + amp * 0.10))
-        halo.setColorAt(0.55, with_alpha(col, 0.035 + amp * 0.035))
+        # 1 · A soft pool of light under the orb so it sits in the HUD atmosphere.
+        halo = QRadialGradient(cx, cy, r * 1.42)
+        halo.setColorAt(0.0, with_alpha(hot, min(0.36, (0.12 + amp * 0.24) * gk)))
+        halo.setColorAt(0.50, with_alpha(col, min(0.14, (0.04 + amp * 0.055) * gk)))
         halo.setColorAt(1.0, with_alpha(col, 0.0))
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QBrush(halo))
-        p.drawEllipse(QPointF(cx, cy), r * 1.32, r * 1.32)
+        p.drawEllipse(QPointF(cx, cy), r * 1.42, r * 1.42)
         p.setBrush(Qt.BrushStyle.NoBrush)
 
-        # Fine graduated bearing ring, well outside the sphere.
-        grad_r = r * 1.15
         rot = t * 0.65
-        p.setPen(QPen(with_alpha(col, 0.16), 1))
-        for i in range(72):
-            deg = i * 5.0 + rot
-            a = math.radians(deg - 90)
-            major = i % 6 == 0
-            r0 = grad_r - (7.0 if major else 3.0)
-            ca, sa = math.cos(a), math.sin(a)
-            p.drawLine(QLineF(cx + ca * r0, cy + sa * r0,
-                              cx + ca * grad_r, cy + sa * grad_r))
+        # 2 · Outer orbit: a fine dotted ring with two slow tracer arcs.
+        outer_r = r * 1.345
+        pen = QPen(with_alpha(col, 0.20), 1.1)
+        pen.setDashPattern([1.0, 6.0])
+        p.setPen(pen)
+        p.drawEllipse(QPointF(cx, cy), outer_r, outer_r)
+        if chrome:
+            box_o = QRectF(cx - outer_r, cy - outer_r, outer_r * 2, outer_r * 2)
+            for off, sweep, alpha, wid in ((t * 14.0, 54.0, 0.42, 1.5),
+                                           (180.0 + t * 22.0, 28.0, 0.26, 1.0)):
+                pen = QPen(with_alpha(hot, alpha), wid)
+                pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+                p.setPen(pen)
+                p.drawArc(box_o, int((off % 360) * 16), int(sweep * 16))
 
-        # Four open corner brackets — the HUD's frame language.
+        # 3 · Fine graduated bearing ring, well outside the sphere.
+        grad_r = r * 1.15
+        majors, minors = [], []
+        for i in range(72):
+            a = math.radians(i * 5.0 + rot - 90.0)
+            ca, sa = math.cos(a), math.sin(a)
+            major = i % 6 == 0
+            r0 = grad_r - (8.0 if major else 3.6)
+            ln = QLineF(cx + ca * r0, cy + sa * r0, cx + ca * grad_r, cy + sa * grad_r)
+            (majors if major else minors).append(ln)
+        p.setPen(QPen(with_alpha(col, 0.30), 1.2))
+        p.drawLines(majors)
+        p.setPen(QPen(with_alpha(col, 0.14), 1.0))
+        p.drawLines(minors)
+        if chrome:
+            # Static degree numerals at the four quadrants.
+            p.setFont(px_font(8, QFont.Weight.DemiBold, mono=True))
+            for deg, txt in ((0.0, "000"), (90.0, "270"), (180.0, "180"), (270.0, "090")):
+                ar = math.radians(deg - 90.0)
+                lx = cx + math.cos(ar) * (grad_r - 22.0)
+                ly = cy + math.sin(ar) * (grad_r - 22.0)
+                p.setPen(QPen(with_alpha(col, 0.34)))
+                p.drawText(QRectF(lx - 16, ly - 7, 32, 14), Qt.AlignmentFlag.AlignCenter, txt)
+
+        # 4 · Four open corner brackets with end nodes — the HUD's frame language.
         br_r = r * 1.075
         box = QRectF(cx - br_r, cy - br_r, br_r * 2, br_r * 2)
-        pen = QPen(with_alpha(acc, 0.42 + (0.24 if live else 0.0)), 1.2)
+        pen = QPen(with_alpha(hot, 0.46 + (0.26 if live else 0.0)), 1.4)
         pen.setCapStyle(Qt.PenCapStyle.FlatCap)
         p.setPen(pen)
         for k in range(4):
-            st = 45 + k * 90 - rot * 0.4
+            st = 45.0 + k * 90.0 - rot * 0.4
             p.drawArc(box, int(st * 16), int(18 * 16))
+            a0 = math.radians(st)
+            nx, ny = cx + math.cos(a0) * br_r, cy - math.sin(a0) * br_r
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QBrush(with_alpha(hot, 0.85)))
+            p.drawEllipse(QPointF(nx, ny), 2.0, 2.0)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(pen)
 
-        # Two quiet state-driven sweep arcs; amplitude widens them on voice.
+        # 5 · State-driven sweep arcs; amplitude widens them, a tracer head
+        #     rides the leading edge of the primary arc.
         arc_r = r * 1.21
         arc_box = QRectF(cx - arc_r, cy - arc_r, arc_r * 2, arc_r * 2)
-        span = 38.0 + amp * 70.0 + (12.0 if self.state == "THINKING" else 0.0)
-        sweep = t * (28.0 if self.state == "THINKING" else (16.0 if self.speaking else 8.0))
-        for k, (offset, alpha) in enumerate(((0.0, 0.58), (180.0, 0.28))):
-            p.setPen(QPen(with_alpha(acc, alpha if live else alpha * 0.6), 1.6 if k == 0 else 1.0))
-            p.drawArc(arc_box, int((offset + sweep) * 16), int(span * 16))
+        p.setPen(QPen(with_alpha(col, 0.07), 1.0))
+        p.drawEllipse(QPointF(cx, cy), arc_r, arc_r)
+        span = 38.0 + amp * 70.0 + (12.0 if self.state in ("THINKING", "PROCESSING") else 0.0)
+        sweep = t * (28.0 if self.state in ("THINKING", "PROCESSING")
+                     else (16.0 if self.speaking else 8.0))
+        for k, (offset, alpha) in enumerate(((0.0, 0.62), (180.0, 0.28))):
+            p.setPen(QPen(with_alpha(acc, alpha if live else alpha * 0.62),
+                          1.8 if k == 0 else 1.0))
+            p.drawArc(arc_box, int(((offset + sweep) % 360.0) * 16), int(span * 16))
+        a_lead = math.radians((sweep + span) % 360.0)
+        tx = cx + math.cos(a_lead) * arc_r
+        ty = cy - math.sin(a_lead) * arc_r
+        tg = QRadialGradient(tx, ty, 9.0)
+        tg.setColorAt(0.0, with_alpha(hot, 0.85))
+        tg.setColorAt(0.35, with_alpha(hot, 0.30))
+        tg.setColorAt(1.0, with_alpha(hot, 0.0))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QBrush(tg))
+        p.drawEllipse(QPointF(tx, ty), 9.0, 9.0)
+        p.setBrush(QBrush(with_alpha(C.WHITE, 0.90 if live else 0.55)))
+        p.drawEllipse(QPointF(tx, ty), 2.0, 2.0)
+        p.setBrush(Qt.BrushStyle.NoBrush)
 
-        # Cardinal registration marks.
-        p.setPen(QPen(with_alpha(col, 0.30), 1))
+        # 6 · CPU and memory as two slim arc meters hugging the lower frame.
+        if chrome:
+            cpu, mem = (getattr(self, "_ro", (0.0, 0.0, "")) + (0.0, 0.0))[:2]
+            meter_r = r * 1.255
+            mbox = QRectF(cx - meter_r, cy - meter_r, meter_r * 2, meter_r * 2)
+            for start, frac, mcol in ((196.0, cpu / 100.0, col), (284.0, mem / 100.0, acc)):
+                p.setPen(QPen(with_alpha(col, 0.09), 3.0))
+                p.drawArc(mbox, int(start * 16), int(60.0 * 16))
+                if frac > 0.005:
+                    pen = QPen(with_alpha(mcol, 0.72), 3.0)
+                    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+                    p.setPen(pen)
+                    p.drawArc(mbox, int(start * 16), int(max(2.0, 60.0 * min(1.0, frac)) * 16))
+
+        # 7 · Cardial registration marks.
+        p.setPen(QPen(with_alpha(col, 0.32), 1.0))
         for a in (0.0, math.pi / 2, math.pi, math.pi * 1.5):
             ca, sa = math.cos(a), math.sin(a)
             p.drawLine(QLineF(cx + ca * (r * 1.24), cy + sa * (r * 1.24),
                               cx + ca * (r * 1.29), cy + sa * (r * 1.29)))
+
+        # 8 · Radial voice spectrum around the orbit; idle keeps short breath
+        #     ticks so the ring never looks dead, speech flares it outward.
+        if chrome:
+            nb = 64
+            base_r = r * 1.335
+            lvl = 0.0 if muted else max(amp, 0.06 if self.speaking else 0.0)
+            lvl = min(1.0, lvl * 2.4)
+            peaks = []
+            for i in range(nb):
+                ang = (i / nb) * math.tau + rot * 0.12
+                wob = 0.45 + 0.35 * math.sin(t * 5.2 + i * 0.55) \
+                    + 0.20 * math.sin(i * 0.29 - t * 3.4)
+                env = 0.72 + 0.28 * math.sin(i / nb * math.pi * 3.0 + t * 0.7)
+                h = 1.2 + 12.0 * lvl * max(0.0, wob) * env
+                ca, sa = math.cos(ang), math.sin(ang)
+                peaks.append(QLineF(cx + ca * base_r, cy + sa * base_r,
+                                    cx + ca * (base_r + h), cy + sa * (base_r + h)))
+            p.setPen(QPen(with_alpha(hot, 0.26 + 0.34 * lvl), 1.4))
+            p.drawLines(peaks)
+
+    def _paint_hud_chrome(self, p: QPainter, W: int, H: int, cx: float,
+                          sy: float, band_t: float, band_h: float) -> None:
+        """Full-canvas HUD chrome: chamfered corner brackets, edge rulers and a
+        slow scan sweep. Painted live in the centre canvas so it follows the
+        accent and honors LOOK.hud_chrome / LOOK.motion / LOOK.scanlines."""
+        from gui.look import LOOK
+        if W < 260 or H < 180:
+            return
+        t = self._mphase
+        motion = LOOK.motion
+        col = qcol(C.PRI)
+        ink = qcol(C.TEXT_MED)
+
+        # Corner brackets, inset from the canvas edge so side panels and the
+        # state line never touch them.
+        m, arm = 8.0, 22.0
+        p.setPen(QPen(with_alpha(col, 0.34), 1.3))
+        for sx, syy in ((1, 1), (-1, 1), (1, -1), (-1, -1)):
+            x = m if sx > 0 else W - m
+            y = (band_t - 12.0) if syy > 0 else min(H - 6.0, sy + 68.0)
+            p.drawLine(QLineF(x, y, x + sx * arm, y))
+            p.drawLine(QLineF(x, y, x, y + syy * arm))
+            # small notch dot at the tip
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QBrush(with_alpha(col, 0.42)))
+            p.drawEllipse(QPointF(x + sx * (arm + 5.0), y), 1.4, 1.4)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(with_alpha(col, 0.34), 1.3))
+
+        # Vertical edge rulers left and right, with a slow travelling marker.
+        top = band_t + 4.0
+        bot = min(H - 12.0, sy + 58.0)
+        if bot - top > 40:
+            ty = top
+            ticks = []
+            idx = 0
+            while ty <= bot:
+                major = idx % 8 == 0
+                ln = 9.0 if major else 4.0
+                ticks.append((ty, ln))
+                ty += 8.0
+                idx += 1
+            for side in (0, 1):
+                x0 = 8.0 if side == 0 else W - 8.0
+                sgn = 1.0 if side == 0 else -1.0
+                for yy, ln in ticks:
+                    p.setPen(QPen(with_alpha(col, 0.16 if ln > 5 else 0.07), 1.0))
+                    p.drawLine(QLineF(x0, yy, x0 + sgn * ln, yy))
+                # sync markers: one drifting slowly with time, one static at
+                # the current state line height.
+                if motion > 0:
+                    f = (t * 0.055 + side * 0.31) % 1.0
+                    my = top + (bot - top) * f
+                else:
+                    my = (top + bot) / 2.0
+                p.setPen(QPen(with_alpha(col, 0.75), 1.6))
+                p.drawLine(QLineF(x0, my - 5.0, x0, my + 5.0))
+                p.setPen(QPen(with_alpha(col, 0.9), 2.0))
+                p.drawPoint(QPointF(x0 + sgn * 7.5, my))
+
+        # Horizontal scan band drifting down the canvas — only when scanlines
+        # and motion are on; otherwise a faint rule marks the same track.
+        y0, y1 = band_t + 8.0, min(sy - 12.0, band_t + band_h)
+        if y1 > y0 + 20:
+            if motion > 0 and LOOK.get("scanlines", True):
+                yy = y0 + ((t * 22.0) % (y1 - y0))
+            else:
+                yy = (y0 + y1) / 2.0
+            lg = QLinearGradient(0, yy - 0.5, W, yy - 0.5)
+            lg.setColorAt(0.0, with_alpha(col, 0.0))
+            lg.setColorAt(0.18, with_alpha(col, 0.20))
+            lg.setColorAt(0.5, with_alpha(col, 0.42 if motion > 0 else 0.18))
+            lg.setColorAt(0.82, with_alpha(col, 0.20))
+            lg.setColorAt(1.0, with_alpha(col, 0.0))
+            p.setPen(QPen(QBrush(lg), 1.0))
+            p.drawLine(QLineF(14.0, yy, W - 14.0, yy))
+
+        # Tiny sector caption tucked into the bottom-left corner.
+        p.setFont(px_font(8, QFont.Weight.DemiBold, spacing=1.2, mono=True))
+        p.setPen(QPen(with_alpha(ink, 0.30)))
+        p.drawText(QRectF(22.0, bot - 2.0, 220.0, 12.0),
+                   Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                   "SECTOR 01 · CORE LINK")
 
     def _paint_deck(self, p: QPainter, cx0: float, cy0: float, r: float) -> None:
         """Mark 58's centrepiece, from the outside in: a bearing scale, a
@@ -1082,6 +1268,9 @@ class HudCanvas(QWidget):
         else:
             r = min(W * 0.46, band_h / 2.0)
             self._paint_core_classic(p, cx, band_t + band_h / 2.0, r, W, band_h)
+
+        if hud and LOOK.get("hud_chrome", True):
+            self._paint_hud_chrome(p, W, H, cx, sy, band_t, band_h)
 
         # state line
         if self.muted:

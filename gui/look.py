@@ -26,7 +26,7 @@ from PyQt6.QtWidgets import (
 )
 
 from gui.style import blend, px_font, with_alpha
-from gui.theme import C, qcol
+from gui.theme import C, DEFAULT_UI_COLOR, qcol
 
 try:
     from memory.config_manager import UI_LOOK_DEFAULTS, get_ui_look, save_ui_look
@@ -34,6 +34,40 @@ except Exception:                                    # pragma: no cover
     UI_LOOK_DEFAULTS = {}
     get_ui_look = lambda: {}                         # noqa: E731
     save_ui_look = lambda _d: None                   # noqa: E731
+
+
+# One-click appearance presets. Each one sets an accent (written through the
+# normal ui_color path) plus the ui_look keys that belong to the look.
+LOOK_PRESETS = (
+    {"id": "mark7", "name": "MARK VII", "accent": "#00d4ff",
+     "look": {"panels": "hud", "backdrop": "aurora", "motion": "full",
+              "glow": 82, "glass": 52, "parallax": True, "scanlines": True,
+              "boot": True, "hud_chrome": True}},
+    {"id": "ultron", "name": "ULTRON", "accent": "#ff3b5c",
+     "look": {"panels": "hud", "backdrop": "hex", "motion": "full",
+              "glow": 92, "glass": 42, "parallax": True, "scanlines": True,
+              "boot": True, "hud_chrome": True}},
+    {"id": "neural", "name": "NEURAL", "accent": "#a879ff",
+     "look": {"panels": "hud", "backdrop": "circuit", "motion": "full",
+              "glow": 78, "glass": 48, "parallax": True, "scanlines": True,
+              "boot": True, "hud_chrome": True}},
+    {"id": "matrix", "name": "MATRIX", "accent": "#00ffa3",
+     "look": {"panels": "hud", "backdrop": "matrix", "motion": "full",
+              "glow": 76, "glass": 55, "parallax": True, "scanlines": True,
+              "boot": True, "hud_chrome": True}},
+    {"id": "stealth", "name": "STEALTH", "accent": "#d8e6ee",
+     "look": {"panels": "hud", "backdrop": "grid", "motion": "calm",
+              "glow": 48, "glass": 82, "parallax": False, "scanlines": True,
+              "boot": True, "hud_chrome": True}},
+)
+
+
+def preset_by_id(pid: str) -> dict | None:
+    pid = str(pid or "").strip().lower()
+    for p in LOOK_PRESETS:
+        if p["id"] == pid or p["name"].lower() == pid:
+            return p
+    return None
 
 
 class _Look(dict):
@@ -62,6 +96,23 @@ class _Look(dict):
                 fn(key)
             except Exception as e:
                 print(f"[Look] listener failed: {e}")
+
+    def apply_many(self, values: dict) -> None:
+        """Apply several look keys as one change: one save, then one
+        notification per key so every listener repaints once."""
+        if not values:
+            return
+        self.update(values)
+        try:
+            save_ui_look(dict(self))
+        except Exception as e:
+            print(f"[Look] not saved: {e}")
+        for key in values:
+            for fn in list(self._listeners):
+                try:
+                    fn(key)
+                except Exception as e:
+                    print(f"[Look] listener failed: {e}")
 
     def on_change(self, fn) -> None:
         self._listeners.append(fn)
@@ -159,13 +210,118 @@ def _render_ground(W: int, H: int, dpr: float, lines, core) -> QPixmap:
 
     kind = LOOK.get("backdrop", "grid")
     if kind == "grid":
-        # Clean velvety Sweep charcoal canvas — soft ambient light only, zero clutter
+        # Clean velvety Sweep charcoal canvas — soft ambient light with a very
+        # faint engineering dot lattice so the dark ground has scale and depth.
         p.setPen(Qt.PenStyle.NoPen)
         soft = QRadialGradient(ccx, ccy, max(W, H) * 0.55)
         soft.setColorAt(0.0, with_alpha(C.PRI, 0.065 * max(0.5, g)))
         soft.setColorAt(0.5, with_alpha(C.PRI, 0.018 * max(0.5, g)))
         soft.setColorAt(1.0, with_alpha(C.BG, 0.0))
         p.fillRect(QRectF(0, 0, W, H), QBrush(soft))
+        step = 34.0
+        p.setBrush(QBrush(with_alpha(C.PRI, 0.085 * max(0.5, g))))
+        y = step * 0.5
+        while y < H:
+            x = step * 0.5
+            while x < W:
+                p.drawEllipse(QPointF(x, y), 1.0, 1.0)
+                x += step
+            y += step
+    elif kind == "aurora":
+        # Layered light curtains with slow, silky ribbon bands — cool polar
+        # aurora in the palette's own accent colours.
+        rnd = random.Random(707)
+        for (fx, fy, fr, col, a) in ((0.20, 0.28, 0.66, C.PRI, 0.16),
+                                     (0.82, 0.22, 0.58, C.ACC, 0.11),
+                                     (0.64, 0.84, 0.70, C.PRI, 0.11),
+                                     (0.08, 0.86, 0.48, C.ACC, 0.07)):
+            ag = QRadialGradient(W * fx, H * fy, max(W, H) * fr)
+            ag.setColorAt(0.0, with_alpha(col, a * max(0.45, min(1.4, g))))
+            ag.setColorAt(0.55, with_alpha(col, a * 0.35 * max(0.45, min(1.4, g))))
+            ag.setColorAt(1.0, with_alpha(col, 0.0))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QBrush(ag))
+            p.drawRect(QRectF(0, 0, W, H))
+        for band in range(5):
+            base = H * (0.16 + band * 0.16) + rnd.uniform(-18, 18)
+            amp = H * (0.045 + band * 0.012)
+            ph = rnd.uniform(0, 6.28)
+            path = QPainterPath()
+            x = -20.0
+            first = True
+            while x <= W + 20:
+                y = base + math.sin(x * 0.0045 + ph + band) * amp \
+                    + math.sin(x * 0.011 + ph * 1.7) * amp * 0.35
+                (path.moveTo if first else path.lineTo)(QPointF(x, y))
+                first = False
+                x += 18.0
+            lg2 = QLinearGradient(0, base - amp * 2, 0, base + amp * 2)
+            lg2.setColorAt(0.0, with_alpha(C.PRI, 0.0))
+            lg2.setColorAt(0.5, with_alpha(C.ACC if band % 2 else C.PRI,
+                                            (0.16 - band * 0.018) * max(0.5, g)))
+            lg2.setColorAt(1.0, with_alpha(C.PRI, 0.0))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(QBrush(lg2), 10.0 + band * 3.0))
+            p.drawPath(path)
+            p.setPen(QPen(QBrush(lg2), 1.2))
+            p.drawPath(path)
+    elif kind == "matrix":
+        # Cool data-rain columns of glyphs, fading from bright heads into the
+        # dark — classic command-centre texture, restrained for readability.
+        rnd = random.Random(1337)
+        glyphs = "01<>{}[]/|\\=+*#ABCDEFXYZ:._"
+        col_step, row_step = 26.0, 19.0
+        x = 12.0
+        while x < W:
+            head = rnd.randint(0, max(1, int(H / row_step)) + 2)
+            length = rnd.randint(6, 20)
+            col = C.PRI if rnd.random() < 0.35 else C.ACC2
+            for k in range(length):
+                row = head - k
+                if row < 0:
+                    continue
+                y = row * row_step + 6
+                if y > H:
+                    continue
+                t = 1.0 - k / float(length)
+                a = (0.045 + 0.22 * t * t) * max(0.5, g)
+                p.setFont(px_font(11, QFont.Weight.DemiBold if k == 0 else QFont.Weight.Normal,
+                                  mono=True))
+                p.setPen(QPen(with_alpha(col, min(0.62, a * (1.7 if k == 0 else 1.0)))))
+                p.drawText(QRectF(x, y, col_step, row_step), Qt.AlignmentFlag.AlignCenter,
+                           rnd.choice(glyphs))
+            x += col_step * rnd.uniform(0.9, 1.6)
+    elif kind == "circuit":
+        # Sparse PCB-style traces on a snapped grid — nodes, pins and 45°/90°
+        # runs that make the HUD feel like a live schematic.
+        rnd = random.Random(9001)
+        step = 26.0
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        for _ in range(max(14, int(W * H / 14000))):
+            x = round(rnd.uniform(0, W) / step) * step
+            y = round(rnd.uniform(0, H) / step) * step
+            pts = [QPointF(x, y)]
+            dx, dy = rnd.choice(((1, 0), (-1, 0), (0, 1), (0, -1)))
+            for seg in range(rnd.randint(2, 5)):
+                ln = rnd.randint(2, 9) * step
+                x += dx * ln
+                y += dy * ln
+                pts.append(QPointF(x, y))
+                if rnd.random() < 0.5:
+                    dx, dy = 0, rnd.choice((-1, 1))
+                else:
+                    dx, dy = rnd.choice((-1, 1)), 0
+            a = rnd.uniform(0.07, 0.19) * max(0.5, g)
+            path = QPainterPath(pts[0])
+            for q in pts[1:]:
+                path.lineTo(q)
+            p.setPen(QPen(with_alpha(C.PRI if rnd.random() < 0.75 else C.ACC, a), 1.0))
+            p.drawPath(path)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QBrush(with_alpha(C.PRI, min(0.38, a * 2.8))))
+            p.drawEllipse(pts[0], 2.0, 2.0)
+            p.drawEllipse(pts[-1], 2.6, 2.6)
+            p.setBrush(Qt.BrushStyle.NoBrush)
     elif kind == "hex":
         s = 20.0
         h = s * math.sqrt(3)
@@ -416,7 +572,9 @@ class _Seg(QWidget):
             b.setFixedHeight(28)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            b.setFont(px_font(10, QFont.Weight.Medium, spacing=0.8))
+            many = len(options) > 5
+            b.setFont(px_font(8 if many else 10, QFont.Weight.Medium,
+                              spacing=0.3 if many else 0.8))
             b.clicked.connect(lambda _c=False, v=value: self.choose(v, emit=True))
             row.addWidget(b, 1)
             self._btns[value] = b
@@ -478,7 +636,7 @@ class AppearanceOverlay(QFrame):
         self.setObjectName("AppearanceOverlay")
         self.setStyleSheet(f"#AppearanceOverlay {{ background: {C.BG}; border: 1px solid {C.BORDER_B};"
                            f" border-radius: 0px; }}")
-        self.setFixedWidth(520)
+        self.setFixedWidth(540)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(22, 18, 22, 18)
         lay.setSpacing(10)
@@ -511,6 +669,35 @@ class AppearanceOverlay(QFrame):
         bl = QVBoxLayout(body)
         bl.setContentsMargins(0, 0, 8, 0)
         bl.setSpacing(10)
+
+        # One-click looks: each preset sets the accent plus the backdrop/glow/
+        # glass/motion keys so the whole HUD changes character in one tap.
+        pre_lbl = QLabel("PRESETS")
+        pre_lbl.setFont(px_font(10, QFont.Weight.DemiBold, spacing=1.8))
+        pre_lbl.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent;")
+        bl.addWidget(pre_lbl)
+        pre_row = QHBoxLayout()
+        pre_row.setSpacing(5)
+        for pr in LOOK_PRESETS:
+            pb = QPushButton(pr["name"])
+            pb.setFixedHeight(30)
+            pb.setCursor(Qt.CursorShape.PointingHandCursor)
+            pb.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            pb.setFont(px_font(8, QFont.Weight.DemiBold, spacing=1.0))
+            pcol = QColor(pr["accent"])
+            act = (str(accent or "").lower() == pr["accent"].lower()
+                   and str(LOOK.get("backdrop", "")) == pr["look"].get("backdrop"))
+            pb.setStyleSheet(
+                f"QPushButton {{ color: {pr['accent'] if not act else C.BG};"
+                f" background: {pr['accent'] if act else 'transparent'};"
+                f" border: 1px solid {pr['accent']}; padding: 0 4px; }}"
+                f"QPushButton:hover {{ background: {pr['accent']}; color: {C.BG}; }}")
+            pb.setToolTip(f"{pr['name']} — accent + {pr['look'].get('backdrop', 'grid')} backdrop, "
+                          f"glow {pr['look'].get('glow', 70)}%")
+            pb.clicked.connect(lambda _c=False, p=pr: self._apply_preset(p))
+            pre_row.addWidget(pb, 1)
+        bl.addLayout(pre_row)
+
         grid = QGridLayout()
         grid.setHorizontalSpacing(14)
         grid.setVerticalSpacing(10)
@@ -560,7 +747,9 @@ class AppearanceOverlay(QFrame):
             return s
 
         seg("panels", (("hud", "HUD"), ("classic", "CLASSIC")), "PANELS")
-        seg("backdrop", (("grid", "GRID"), ("hex", "HEX"), ("stars", "STARS"), ("plain", "PLAIN")),
+        seg("backdrop", (("grid", "GRID"), ("hex", "HEX"), ("stars", "STARS"),
+                         ("aurora", "AURORA"), ("matrix", "MATRIX"),
+                         ("circuit", "CIRCUIT"), ("plain", "PLAIN")),
             "BACKGROUND")
         seg("motion", (("full", "FULL"), ("calm", "CALM"), ("off", "STILL")), "MOTION")
 
@@ -607,7 +796,8 @@ class AppearanceOverlay(QFrame):
                 h.addWidget(b, 1)
             row(label, box)
 
-        toggles((("parallax", "PARALLAX"), ("scanlines", "SCANLINES"), ("boot", "START-UP")),
+        toggles((("parallax", "PARALLAX"), ("scanlines", "SCANLINES"),
+                 ("boot", "START-UP"), ("hud_chrome", "HUD FRAME")),
                 "EFFECTS", lambda k: bool(LOOK.get(k, True)), self._set)
         toggles((("systems", "SYSTEMS"), ("windows", "APPS"), ("network", "NETWORK"),
                  ("status", "STATUS"), ("tasks", "TASKS")),
@@ -638,7 +828,15 @@ class AppearanceOverlay(QFrame):
 
     def sizeHint(self):
         from PyQt6.QtCore import QSize
-        return QSize(520, 640)
+        return QSize(540, 700)
+
+    def _apply_preset(self, preset: dict) -> None:
+        """Apply an entire look in one tap, then rebuild the panel so every
+        control shows the preset's values."""
+        LOOK.apply_many(dict(preset.get("look") or {}))
+        self.accent_picked.emit(str(preset.get("accent") or DEFAULT_UI_COLOR))
+        self.look_changed.emit("*")
+        self._close(rebuild=True)
 
     def _set(self, key: str, value, save: bool = True) -> None:
         if save:
@@ -671,7 +869,7 @@ class AppearanceOverlay(QFrame):
             LOOK[k] = dict(v) if isinstance(v, dict) else v
         LOOK.set("panels", LOOK["panels"])
         self.centre_picked.emit("orb")
-        self.accent_picked.emit("#f47a24")
+        self.accent_picked.emit(DEFAULT_UI_COLOR)
         self.look_changed.emit("*")
         self._close(rebuild=True)
 

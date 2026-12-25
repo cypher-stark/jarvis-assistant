@@ -15,14 +15,86 @@
 </script>
 <style>
 /* The original Sagar Tamang ULTRON Orb, embedded as a transparent HUD element
-   inside JARVIS's native Qt HUD. No extra panels or chrome. */
+   inside JARVIS's native Qt HUD, with an advanced instrumentation overlay:
+   bearing ticks, counter-rotating arc segments, radar sweep, audio-reactive
+   spectrum ring, state label and live telemetry, all themed from the app. */
 * { margin: 0; padding: 0; box-sizing: border-box; }
-html, body { height: 100%; width: 100%; background: transparent; overflow: hidden; }
-.orb-root { position: fixed; inset: 0; cursor: grab; }
+:root {
+  --accent: #a3afff;
+  --tint: #7dd3fc;
+  --dim: rgba(214, 222, 255, 0.62);
+}
+html, body { height: 100%; width: 100%; background: transparent; overflow: hidden;
+  font-family: "Menlo", "SF Mono", "Monaco", monospace; }
+.orb-root { position: fixed; inset: 0; z-index: 1; cursor: grab; }
 .orb-root:active { cursor: grabbing; }
 .orb-root canvas { display: block; }
+
+/* Scanline texture, toggled by the app's ui_look.scanlines setting. */
+body::after {
+  content: ""; position: fixed; inset: 0; z-index: 6; pointer-events: none;
+  background: repeating-linear-gradient(to bottom,
+    rgba(190, 205, 255, 0.055) 0px, rgba(190, 205, 255, 0.055) 1px,
+    transparent 1px, transparent 3px);
+  mix-blend-mode: screen; opacity: 0.75;
+}
+.no-scan body::after { display: none; }
+
+/* 2D instrumentation canvas drawn above the WebGL orb. */
+#hud-fx { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
+
+.hud-overlay { position: fixed; inset: 0; z-index: 5; pointer-events: none; }
+.hud-corner { position: absolute; width: 20px; height: 20px; opacity: 0.62;
+  filter: drop-shadow(0 0 4px var(--accent)); transition: opacity 0.4s; }
+.hud-corner::before, .hud-corner::after { content: ""; position: absolute;
+  background: var(--accent); }
+.hud-corner::before { width: 100%; height: 1.5px; }
+.hud-corner::after { width: 1.5px; height: 100%; }
+.c-tl { top: 7px; left: 7px; }
+.c-tl::before { top: 0; left: 0; } .c-tl::after { top: 0; left: 0; }
+.c-tr { top: 7px; right: 7px; }
+.c-tr::before { top: 0; right: 0; } .c-tr::after { top: 0; right: 0; }
+.c-bl { bottom: 7px; left: 7px; }
+.c-bl::before { bottom: 0; left: 0; } .c-bl::after { bottom: 0; left: 0; }
+.c-br { bottom: 7px; right: 7px; }
+.c-br::before { bottom: 0; right: 0; } .c-br::after { bottom: 0; right: 0; }
+
+.hud-head { position: absolute; top: 6px; left: 50%; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  text-align: center; white-space: nowrap; }
+.hud-title { font-size: 9px; font-weight: 700; letter-spacing: 0.30em;
+  color: var(--accent); opacity: 0.92;
+  text-shadow: 0 0 10px var(--accent); }
+.hud-sub { font-size: 7.5px; letter-spacing: 0.18em; color: var(--dim);
+  opacity: 0.85; }
+.hud-state { display: flex; align-items: center; gap: 5px; margin-top: 3px;
+  color: var(--tint); font-size: 10px; font-weight: 700; letter-spacing: 0.26em;
+  text-shadow: 0 0 10px var(--tint); transition: color 0.25s; }
+.hud-state .brk { opacity: 0.62; font-weight: 400; letter-spacing: 0; }
+.hud-state-dot { width: 5px; height: 5px; border-radius: 50%;
+  background: var(--tint); box-shadow: 0 0 8px var(--tint);
+  animation: pulseDot 1.6s ease-in-out infinite; }
+@keyframes pulseDot {
+  0%, 100% { opacity: 0.45; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1.18); }
+}
+.motion-off .hud-state-dot { animation: none; }
+
+.hud-corner-label { position: absolute; font-size: 8.5px; letter-spacing: 0.14em;
+  color: var(--dim); opacity: 0.8; white-space: nowrap; }
+.l-tl { top: 30px; left: 11px; }
+.l-tr { top: 30px; right: 11px; text-align: right; }
+.l-bl { bottom: 10px; left: 32px; }
+.l-br { bottom: 10px; right: 32px; text-align: right; }
+
+@media (max-width: 260px) {
+  .hud-corner-label, .hud-sub { display: none; }
+  .hud-head { top: 5px; }
+  .hud-title { font-size: 8px; letter-spacing: 0.22em; }
+}
+
 .hud-gesture-status {
-  position: fixed; left: 12px; bottom: 10px; z-index: 5;
+  position: fixed; left: 12px; bottom: 46px; z-index: 8;
   font: 10px "Menlo", monospace; letter-spacing: 0.08em;
   color: #f4f4f6;
   background: rgba(35, 36, 40, 0.88);
@@ -32,7 +104,7 @@ html, body { height: 100%; width: 100%; background: transparent; overflow: hidde
   pointer-events: none; display: none;
 }
 .hud-plan-status {
-  position: fixed; left: 12px; bottom: 36px; z-index: 5;
+  position: fixed; left: 12px; bottom: 70px; z-index: 8;
   max-width: min(480px, calc(100vw - 24px));
   font: 10px "Menlo", monospace; letter-spacing: 0.05em;
   color: #dfe6ff;
@@ -44,32 +116,56 @@ html, body { height: 100%; width: 100%; background: transparent; overflow: hidde
   overflow: hidden; text-overflow: ellipsis;
 }
 .orb-controls {
-  position: fixed; right: 12px; bottom: 12px; z-index: 10;
-  display: flex; gap: 6px; flex-wrap: wrap;
-  pointer-events: auto;
+  position: fixed; left: 50%; bottom: 7px; transform: translateX(-50%);
+  z-index: 10; display: flex; gap: 6px; flex-wrap: nowrap;
+  pointer-events: auto; opacity: 0.30; transition: opacity 0.2s;
 }
+.orb-controls:hover, .orb-controls:focus-within { opacity: 1; }
 .orb-btn {
-  width: 34px; height: 34px; border-radius: 50%;
-  border: 1px solid rgba(163, 175, 255, 0.35);
-  background: rgba(30, 34, 44, 0.8);
-  color: #dfe6ff; font: 11px "Menlo", monospace;
+  width: 26px; height: 26px; border-radius: 50%;
+  border: 1px solid var(--accent, #a3afff);
+  background: rgba(18, 20, 28, 0.66);
+  color: #e8ecff; font: 11px "Menlo", monospace;
   cursor: pointer; display: flex; align-items: center; justify-content: center;
   transition: all 0.15s;
 }
-.orb-btn:hover { background: rgba(163, 175, 255, 0.25); border-color: #a5b4fc; }
+.orb-btn:hover { background: rgba(163, 175, 255, 0.26); border-color: #ffffff; }
 .orb-btn:active { transform: scale(0.92); }
-.orb-btn.active { border-color: #06b6d4; box-shadow: 0 0 12px rgba(6, 182, 212, 0.4); }
+.orb-btn.active { border-color: #22d3ee; box-shadow: 0 0 12px rgba(34, 211, 238, 0.45); }
 .orb-hint {
-  position: fixed; right: 12px; top: 10px; z-index: 5;
-  font: 10px "Menlo", monospace; color: #94a3b8;
-  background: rgba(15, 23, 42, 0.75); padding: 4px 9px; border-radius: 6px;
+  position: fixed; right: 10px; bottom: 40px; z-index: 8;
+  max-width: 70%;
+  font: 10px "Menlo", monospace; color: #c8d2f0;
+  background: rgba(15, 20, 34, 0.82); padding: 4px 9px; border-radius: 6px;
+  border: 1px solid rgba(163, 175, 255, 0.25);
   pointer-events: none; display: none;
 }
 .orb-reticle { display: none; }
 </style>
 </head>
-<body>
+<body data-state="STANDBY">
   <div id="orb-root" class="orb-root"></div>
+  <canvas id="hud-fx" aria-hidden="true"></canvas>
+  <div class="hud-overlay" aria-hidden="true">
+    <div class="hud-corner c-tl"></div>
+    <div class="hud-corner c-tr"></div>
+    <div class="hud-corner c-bl"></div>
+    <div class="hud-corner c-br"></div>
+    <div class="hud-head">
+      <div class="hud-title" id="hud-title">J.A.R.V.I.S // CORE</div>
+      <div class="hud-sub" id="hud-sub">GEMINI LIVE // ONLINE</div>
+      <div class="hud-state" id="hud-state">
+        <span class="hud-state-dot"></span>
+        <span class="brk">[</span>
+        <span id="hud-state-txt">STANDBY</span>
+        <span class="brk">]</span>
+      </div>
+    </div>
+    <div class="hud-corner-label l-tl" id="tel-cpu">CPU --</div>
+    <div class="hud-corner-label l-tr" id="tel-net">NET --</div>
+    <div class="hud-corner-label l-bl" id="tel-mem">MEM --</div>
+    <div class="hud-corner-label l-br" id="tel-eng">GEMINI LIVE</div>
+  </div>
   <div class="orb-reticle" aria-hidden="true"></div>
   <div id="gesture-status" class="hud-gesture-status">SHOW HANDS</div>
   <div id="plan-status" class="hud-plan-status"></div>
@@ -89,6 +185,13 @@ const MODE_LABEL = { idle: "STANDBY", spin: "SPIN", zoom: "ZOOM" };
 const container = document.getElementById("orb-root");
 const gestStatus = document.getElementById("gesture-status");
 const planStatus = document.getElementById("plan-status");
+const titleEl = document.getElementById("hud-title");
+const hudSub = document.getElementById("hud-sub");
+const stateTxt = document.getElementById("hud-state-txt");
+const telCpu = document.getElementById("tel-cpu");
+const telMem = document.getElementById("tel-mem");
+const telNet = document.getElementById("tel-net");
+const telEng = document.getElementById("tel-eng");
 let prevState = null;
 const video = document.createElement("video");
 video.muted = true;
@@ -103,6 +206,253 @@ try {
 } catch (err) {
   console.error("[HUD Orb] WebGL init failed", err);
 }
+
+// ── Advanced HUD overlay: canvas instrumentation + live DOM readouts ─────────
+const TINTS = {
+  LISTENING: "#22d3ee",
+  SPEAKING: "#fbbf24",
+  THINKING: "#a78bfa",
+  PROCESSING: "#a78bfa",
+  MUTED: "#ff6b6b",
+};
+const FX = {
+  accent: "#a3afff",
+  state: "STANDBY",
+  muted: false,
+  motion: 1,
+  glow: 70,
+  scanlines: true,
+  audio: 0,
+  audioTarget: 0,
+  speakT: 0,
+  cssW: 0,
+  cssH: 0,
+  dpr: 1,
+  t: 0,
+  last: 0,
+  raf: 0,
+  engine: "GEMINI LIVE",
+  session: true,
+  cpu: 0,
+  ram: 0,
+  net: "--",
+};
+const fxCv = document.getElementById("hud-fx");
+const fxCtx = fxCv.getContext("2d");
+
+function hexToRgba(hex, a) {
+  let h = String(hex || "#a3afff").replace("#", "");
+  if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+  const n = parseInt(h.slice(0, 6), 16);
+  if (!Number.isFinite(n)) return "rgba(163,175,255," + a + ")";
+  return "rgba(" + ((n >> 16) & 255) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")";
+}
+
+function tint() {
+  if (FX.muted) return TINTS.MUTED;
+  return TINTS[FX.state] || "#7dd3fc";
+}
+
+function resizeFx() {
+  const w = Math.max(1, container.clientWidth || window.innerWidth);
+  const h = Math.max(1, container.clientHeight || window.innerHeight);
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  FX.cssW = w; FX.cssH = h; FX.dpr = dpr;
+  fxCv.width = Math.round(w * dpr);
+  fxCv.height = Math.round(h * dpr);
+  fxCv.style.width = w + "px";
+  fxCv.style.height = h + "px";
+  if (!FX.raf) drawFx();
+}
+
+function drawFx() {
+  const w = FX.cssW, h = FX.cssH;
+  if (!w || !h || !fxCtx) return;
+  const ctx = fxCtx;
+  ctx.setTransform(FX.dpr, 0, 0, FX.dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2;
+  const accent = FX.accent;
+  const tn = tint();
+  const motion = Math.max(0, FX.motion);
+  const glowK = Math.max(0.35, Math.min(1.7, FX.glow / 70));
+  const amp = FX.muted ? 0 : FX.audio;
+  const state = FX.state;
+  const speaking = state === "SPEAKING" && !FX.muted;
+  const listening = state === "LISTENING" && !FX.muted;
+  const thinking = (state === "THINKING" || state === "PROCESSING") && !FX.muted;
+  const t = FX.t;
+  const rotTick = t * 0.06;
+
+  // 1 · containment rings just outside the orb shell
+  ctx.lineCap = "butt";
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = hexToRgba(accent, Math.min(0.24, 0.10 * glowK));
+  ctx.beginPath(); ctx.arc(cx, cy, R * 0.845, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = hexToRgba(tn, 0.10 + 0.09 * amp);
+  ctx.beginPath(); ctx.arc(cx, cy, R * 0.785, 0, Math.PI * 2); ctx.stroke();
+
+  // 2 · graduated bearing ticks
+  const rTick = R * 0.878;
+  for (let i = 0; i < 72; i++) {
+    const a = (i / 72) * Math.PI * 2 + rotTick;
+    const major = i % 6 === 0;
+    const r0 = rTick - (major ? R * 0.024 : R * 0.011);
+    ctx.strokeStyle = hexToRgba(accent, major ? 0.44 : 0.16);
+    ctx.lineWidth = major ? 1.4 : 1;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+    ctx.lineTo(cx + Math.cos(a) * rTick, cy + Math.sin(a) * rTick);
+    ctx.stroke();
+  }
+
+  // 3 · counter-rotating segmented arc rings
+  ctx.lineCap = "round";
+  const dirn = motion > 0 ? 1 : 0;
+  const arcSets = [
+    { r: 0.902, speed: 0.55, dir: 1,
+      segs: [[0, 44], [72, 26], [128, 52], [210, 30], [264, 48], [332, 20]],
+      w: 2.0, col: tn, a: 0.78 },
+    { r: 0.928, speed: 0.28, dir: -1,
+      segs: [[20, 24], [150, 60], [250, 18], [300, 38]],
+      w: 1.2, col: accent, a: 0.46 },
+    { r: 0.822, speed: 0.85, dir: -1,
+      segs: [[8, 18], [118, 12], [200, 22], [292, 16]],
+      w: 1.4, col: accent, a: 0.42 },
+  ];
+  for (const set of arcSets) {
+    const deg = FX.t * set.speed * set.dir * 57.2958 * dirn + (set.dir < 0 ? 30 : 0);
+    const rr = R * set.r;
+    for (const seg of set.segs) {
+      ctx.strokeStyle = hexToRgba(set.col, set.a * (0.72 + 0.28 * glowK));
+      ctx.lineWidth = set.w;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rr, (seg[0] + deg) * Math.PI / 180, (seg[0] + seg[1] + deg) * Math.PI / 180);
+      ctx.stroke();
+    }
+  }
+
+  // 4 · radar sweep + leading node
+  const sweepA = motion > 0 ? t * (thinking ? 1.8 : (speaking ? 1.25 : 0.65)) : -Math.PI * 0.25;
+  const rIn = R * 0.735, rOut = R * 0.905;
+  const sx0 = cx + Math.cos(sweepA) * rIn, sy0 = cy + Math.sin(sweepA) * rIn;
+  const sx1 = cx + Math.cos(sweepA) * rOut, sy1 = cy + Math.sin(sweepA) * rOut;
+  const sg = ctx.createLinearGradient(sx0, sy0, sx1, sy1);
+  sg.addColorStop(0, hexToRgba(tn, 0.0));
+  sg.addColorStop(0.55, hexToRgba(tn, 0.30));
+  sg.addColorStop(1, hexToRgba(tn, 0.85));
+  ctx.strokeStyle = sg;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(sx0, sy0); ctx.lineTo(sx1, sy1); ctx.stroke();
+  const gl = ctx.createRadialGradient(sx1, sy1, 0, sx1, sy1, 7);
+  gl.addColorStop(0, hexToRgba(tn, 0.95));
+  gl.addColorStop(0.35, hexToRgba(tn, 0.40));
+  gl.addColorStop(1, hexToRgba(tn, 0));
+  ctx.fillStyle = gl;
+  ctx.beginPath(); ctx.arc(sx1, sy1, 7, 0, Math.PI * 2); ctx.fill();
+
+  // 5 · audio-reactive radial spectrum ring
+  const nb = 64;
+  const rBar = R * 0.945;
+  const maxLen = R * 0.05;
+  const lvl = Math.min(1, amp * 2.4);
+  ctx.lineCap = "round";
+  for (let i = 0; i < nb; i++) {
+    const ang = (i / nb) * Math.PI * 2 + rotTick * 0.5;
+    const wob = 0.45 + 0.35 * Math.sin(t * 5.2 + i * 0.55) + 0.20 * Math.sin(i * 0.29 - t * 3.4);
+    const env = 0.72 + 0.28 * Math.sin((i / nb) * Math.PI * 3 + t * 0.7);
+    const hgt = maxLen * (0.05 + lvl * Math.max(0, wob) * env);
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    ctx.strokeStyle = hexToRgba(i % 4 === 0 ? accent : tn, 0.20 + 0.58 * lvl);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx + ca * rBar, cy + sa * rBar);
+    ctx.lineTo(cx + ca * (rBar + hgt), cy + sa * (rBar + hgt));
+    ctx.stroke();
+  }
+
+  // 6 · speech pulses / listening breath / thinking dashed orbit
+  if (speaking) {
+    for (let k = 0; k < 2; k++) {
+      const ph = (FX.speakT * 0.9 + k * 0.5) % 1;
+      ctx.strokeStyle = hexToRgba(tn, (1 - ph) * 0.5 * (0.45 + amp));
+      ctx.lineWidth = 2 - ph;
+      ctx.beginPath(); ctx.arc(cx, cy, R * (0.74 + 0.20 * ph), 0, Math.PI * 2); ctx.stroke();
+    }
+  } else if (listening) {
+    const ph = 0.5 + 0.5 * Math.sin(t * 2.4);
+    ctx.strokeStyle = hexToRgba(tn, 0.18 + 0.22 * ph);
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(cx, cy, R * (0.79 + 0.03 * ph), 0, Math.PI * 2); ctx.stroke();
+  } else if (thinking) {
+    ctx.save();
+    ctx.strokeStyle = hexToRgba(tn, 0.55);
+    ctx.lineWidth = 1.8;
+    ctx.setLineDash([R * 0.06, R * 0.045]);
+    ctx.lineDashOffset = motion > 0 ? -t * 26 : 0;
+    ctx.beginPath(); ctx.arc(cx, cy, R * 0.80, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+
+  // 7 · orbiting motes with soft glow
+  const motes = [
+    [0.890, 0.45, accent, 2.2],
+    [0.862, -0.70, tn, 1.7],
+    [0.835, 1.15, accent, 1.5],
+  ];
+  for (const m of motes) {
+    const a = t * m[1] * dirn + m[0] * 9.0;
+    const mx = cx + Math.cos(a) * R * m[0], my = cy + Math.sin(a) * R * m[0];
+    const mg = ctx.createRadialGradient(mx, my, 0, mx, my, m[3] * 3.4);
+    mg.addColorStop(0, hexToRgba(m[2], 0.9));
+    mg.addColorStop(0.4, hexToRgba(m[2], 0.35));
+    mg.addColorStop(1, hexToRgba(m[2], 0));
+    ctx.fillStyle = mg;
+    ctx.beginPath(); ctx.arc(mx, my, m[3] * 3.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = hexToRgba(m[2], 0.95);
+    ctx.beginPath(); ctx.arc(mx, my, m[3] * 0.55, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // 8 · diagonal registration ticks
+  ctx.lineCap = "butt";
+  for (let k = 0; k < 4; k++) {
+    const a = Math.PI / 4 + (k * Math.PI) / 2 + (motion > 0 ? Math.sin(t * 0.8) * 0.02 : 0);
+    ctx.strokeStyle = hexToRgba(accent, 0.55);
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * R * 0.795, cy + Math.sin(a) * R * 0.795);
+    ctx.lineTo(cx + Math.cos(a) * R * 0.838, cy + Math.sin(a) * R * 0.838);
+    ctx.stroke();
+  }
+}
+
+function fxLoop(now) {
+  FX.raf = 0;
+  const dt = Math.min(0.05, Math.max(0.001, (now - FX.last) / 1000 || 0.016));
+  FX.last = now;
+  FX.t += dt * Math.max(0, FX.motion);
+  FX.audioTarget = Math.max(0, FX.audioTarget - dt * 1.4);
+  FX.audio += (FX.audioTarget - FX.audio) * Math.min(1, dt * 14);
+  FX.speakT += dt;
+  drawFx();
+  if (FX.motion > 0) FX.raf = requestAnimationFrame(fxLoop);
+}
+
+function ensureLoop() {
+  if (FX.motion > 0) {
+    if (!FX.raf) {
+      FX.last = performance.now();
+      FX.raf = requestAnimationFrame(fxLoop);
+    }
+  } else {
+    if (FX.raf) { cancelAnimationFrame(FX.raf); FX.raf = 0; }
+    drawFx();
+  }
+}
+
+if (window.ResizeObserver) new ResizeObserver(resizeFx).observe(container);
+window.addEventListener("resize", resizeFx);
+resizeFx();
 
 // ── Original hand gestures (same MediaPipe tracker as /orb) ─────────────────
 let tracker = null;
@@ -168,13 +518,84 @@ async function acquireSession() {
 
 function setState(state, muted) {
   const st = String(state || "IDLE").toUpperCase();
+  const m = muted != null ? !!muted : (st === "MUTED");
+  FX.state = st;
+  FX.muted = m;
   scene?.setJarvisState(st);
-  scene?.setMuted(muted != null ? !!muted : st === "MUTED");
+  scene?.setMuted(m);
   // Pulse orb when JARVIS starts speaking
   if (st === "SPEAKING" && prevState !== "SPEAKING") {
     scene?.pulse();
+    FX.speakT = 0;
   }
   prevState = st;
+  const alias = { IDLE: "STANDBY", ACTIVE: "STANDBY" };
+  const label = m ? "MUTED" : (alias[st] || st);
+  if (stateTxt) stateTxt.textContent = label;
+  const tn = m ? TINTS.MUTED : (TINTS[st] || "#7dd3fc");
+  document.documentElement.style.setProperty("--tint", tn);
+  document.body.dataset.state = label;
+  if (FX.motion <= 0) drawFx();
+}
+
+function applyTelemetry(m) {
+  if (!m || typeof m !== "object") return;
+  if (m.accent) {
+    FX.accent = String(m.accent);
+    document.documentElement.style.setProperty("--accent", FX.accent);
+  }
+  if (m.look && typeof m.look === "object") {
+    const lk = m.look;
+    if (lk.motion != null) FX.motion = Math.max(0, Math.min(1.5, Number(lk.motion) || 0));
+    if (lk.glow != null) FX.glow = Number(lk.glow) || 0;
+    if (lk.scanlines != null) {
+      FX.scanlines = !!lk.scanlines;
+      document.documentElement.classList.toggle("no-scan", !FX.scanlines);
+    }
+    document.documentElement.classList.toggle("motion-off", FX.motion <= 0);
+    ensureLoop();
+  }
+  if (m.assistant && titleEl) {
+    titleEl.textContent = String(m.assistant).toUpperCase() + " // CORE";
+  }
+  if (m.engine) {
+    const rawEng = String(m.engine).toUpperCase();
+    FX.engine = rawEng === "GEMINI" ? "GEMINI LIVE" : rawEng;
+    if (telEng) telEng.textContent = FX.engine;
+  }
+  if (typeof m.cpu === "number") {
+    FX.cpu = m.cpu;
+    if (telCpu) telCpu.textContent = "CPU " + String(Math.round(m.cpu)).padStart(2, "0") + "%";
+  }
+  if (typeof m.ram === "number") {
+    FX.ram = m.ram;
+    if (telMem) telMem.textContent = "MEM " + String(Math.round(m.ram)).padStart(2, "0") + "%";
+  }
+  if (m.net != null) {
+    FX.net = String(m.net || "--");
+    if (telNet) telNet.textContent = "NET " + FX.net;
+  }
+  if (m.session != null) {
+    FX.session = !!m.session;
+    if (hudSub) hudSub.textContent = FX.engine + " // " + (FX.session ? "ONLINE" : "STANDBY");
+  }
+  if (m.state) setState(m.state, m.muted);
+  else if (m.muted != null) setState(FX.state, m.muted);
+}
+
+async function syncState() {
+  try {
+    const r = await fetch("/api/hud-state", {
+      headers: { Authorization: "Bearer " + authToken },
+      cache: "no-store",
+    });
+    if (r.status === 401) {
+      authToken = "";
+      sessionStorage.removeItem("jarvis_token");
+      return;
+    }
+    if (r.ok) applyTelemetry(await r.json());
+  } catch {}
 }
 
 function connectWs() {
@@ -188,11 +609,13 @@ function connectWs() {
     let m;
     try { m = JSON.parse(e.data); } catch { return; }
     if (m.type === "audio") {
-      scene?.setAudioLevel(Math.max(0, Math.min(1, Number(m.level) || 0)));
+      const lv = Math.max(0, Math.min(1, Number(m.level) || 0));
+      FX.audioTarget = Math.max(FX.audioTarget, lv);
+      scene?.setAudioLevel(lv);
     } else if (m.type === "status" && m.state) {
       setState(m.state, null);
     } else if (m.type === "telemetry") {
-      setState(m.state, m.muted);
+      applyTelemetry(m);
     } else if (m.type === "plan") {
       const steps = Array.isArray(m.steps) ? m.steps : [];
       if (!steps.length) {
@@ -259,8 +682,15 @@ btnReset.addEventListener("click", () => {
   showHint("Orb view reset.");
 });
 
+setState("STANDBY", false);
+ensureLoop();
+
 void (async () => {
-  if (await acquireSession()) connectWs();
+  if (await acquireSession()) {
+    await syncState();
+    if (!authToken && await acquireSession()) await syncState();
+    connectWs();
+  }
 })();
 </script>
 </body>
