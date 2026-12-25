@@ -85,7 +85,7 @@ A real-time voice AI that hears, speaks, sees, and controls your computer. Built
 
 ```bash
 # Clone
-git clone https://github.com/arjuna02-cypher/jarvis-assistant.git
+git clone https://github.com/cypher-stark/jarvis-assistant.git
 cd jarvis-assistant
 
 # Install dependencies
