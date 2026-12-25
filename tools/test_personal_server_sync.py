@@ -82,6 +82,17 @@ class TestPersonalServerSync(unittest.TestCase):
         self.assertEqual(response["reply"], "hi sir")
         push.assert_not_called()
 
+    def test_tailnet_guard_allows_loopback_and_tailscale_rejects_public_and_wrong_iface(self):
+        with patch.object(server, "_TAILSCALE_IP", "100.115.120.0"):
+            req_loopback = MagicMock(client=MagicMock(host="127.0.0.1"), scope={"server": ("127.0.0.1", 8765)})
+            req_tail = MagicMock(client=MagicMock(host="100.114.229.45"), scope={"server": ("100.115.120.0", 8765)})
+            req_wrong_iface = MagicMock(client=MagicMock(host="100.114.229.45"), scope={"server": ("192.168.1.25", 8765)})
+            req_public = MagicMock(client=MagicMock(host="192.0.0.2"), scope={"server": ("100.115.120.0", 8765)})
+            self.assertTrue(server._tailnet_allowed(req_loopback))
+            self.assertTrue(server._tailnet_allowed(req_tail))
+            self.assertFalse(server._tailnet_allowed(req_wrong_iface))
+            self.assertFalse(server._tailnet_allowed(req_public))
+
 
 if __name__ == "__main__":
     unittest.main()

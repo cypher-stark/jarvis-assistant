@@ -1,7 +1,9 @@
 # JARVIS Personal — Native Android App (Kotlin + Jetpack Compose)
 
 100% native. **No PWABuilder, no Capacitor, no WebView, no browser wrapper.**
-The Gemini API key never enters the APK — it stays on your personal server (`personal_server/server.py`).
+Works in two modes out of the box so **anyone can install the APK on Android**:
+1. **Standalone Online Mode (any phone, no Mac/PC required):** Open **⚙ Settings**, paste your own Gemini API key (free from Google AI Studio), and chat + speak anywhere. Sent via `x-goog-api-key` header with automatic model fallback (`gemini-2.5-flash` → `gemini-2.5-flash-lite` → `gemini-2.0-flash`), local history persistence, and zero keys stored in the APK.
+2. **Mac / PC Personal Server Mode:** Connects over Tailscale (`tailnet_only` loopback + Tailscale interface guard) or LAN (`X-App-Key`) to `personal_server/server.py` for full desktop JARVIS tools & shared history.
 
 ## Architecture
 

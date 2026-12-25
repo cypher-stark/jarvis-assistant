@@ -50,8 +50,8 @@ android {
         applicationId = "com.starrk.jarvis"
         minSdk = 26           // SpeechRecognizer + modern Compose
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
         buildConfigField("String", "DEFAULT_SERVER", "\"$localServer\"")
         buildConfigField("String", "DEFAULT_APP_KEY", "\"$localAppKey\"")
         buildConfigField("Boolean", "FIREBASE_ENABLED", firebaseEnabled.toString())

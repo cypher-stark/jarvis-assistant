@@ -75,7 +75,38 @@ def _tailscale_ip() -> str | None:
     return None
 
 
-HOST = os.environ.get("PERSONAL_SERVER_HOST", "").strip() or _tailscale_ip() or "127.0.0.1"
+_TAILSCALE_IP = _tailscale_ip()
+HOST = os.environ.get("PERSONAL_SERVER_HOST", "").strip() or _TAILSCALE_IP or "127.0.0.1"
+TAILNET_ONLY = (
+    os.environ.get("PERSONAL_SERVER_TAILNET_ONLY", "").strip() == "1"
+    and _TAILSCALE_IP is not None
+)
+_TAILNET_NET = ipaddress.ip_network("100.64.0.0/10")
+
+
+def _tailnet_allowed(req: Request) -> bool:
+    """Loopback (desktop JARVIS) or a Tailscale tailnet address arriving on the Tailscale interface."""
+    who = getattr(getattr(req, "client", None), "host", "") or ""
+    try:
+        ip = ipaddress.ip_address(who)
+    except ValueError:
+        return False
+    if ip.is_loopback:
+        return True
+    if ip not in _TAILNET_NET:
+        return False
+    # Guard against shared Wi-Fi / ISP CGNAT addresses in 100.64.0.0/10 arriving on en0:
+    # when socket local address is known and not wildcard, require loopback or the exact Tailscale IP.
+    server_meta = req.scope.get("server") if isinstance(getattr(req, "scope", None), dict) else None
+    if server_meta and len(server_meta) >= 1:
+        local_ip = str(server_meta[0] or "").strip()
+        if local_ip and local_ip not in ("0.0.0.0", "::", "testserver", _TAILSCALE_IP or ""):
+            try:
+                if not ipaddress.ip_address(local_ip).is_loopback:
+                    return False
+            except ValueError:
+                pass
+    return True
 
 SYSTEM_PROMPT = os.environ.get(
     "PERSONAL_SYSTEM_PROMPT",
@@ -215,6 +246,13 @@ def _authorized(req: Request) -> tuple[bool, int]:
     return False, 401
 
 
+@app.middleware("http")
+async def _tailnet_guard(req: Request, call_next):
+    if TAILNET_ONLY and not _tailnet_allowed(req):
+        return JSONResponse({"error": "Forbidden — tailnet only"}, status_code=403)
+    return await call_next(req)
+
+
 @app.get("/health")
 async def health():
     return {
@@ -224,6 +262,7 @@ async def health():
         "port": PORT,
         "url": f"http://{HOST}:{PORT}",
         "auth_enabled": bool(APP_KEY),
+        "tailnet_only": TAILNET_ONLY,
         "firestore_sync": firestore_sync.enabled(),
         "devices": list(_histories),
     }
@@ -346,8 +385,8 @@ if __name__ == "__main__":
     print("  JARVIS Personal Server — no pairing, direct app access")
     print(f"  App URL : http://{HOST}:{PORT}")
     print(f"  API     : POST http://{HOST}:{PORT}/api/assistant/quick")
-    print(f"  Auth    : {'X-App-Key required' if APP_KEY else 'off (personal network)'}")
-    if not APP_KEY and HOST not in ("127.0.0.1", "localhost", "::1") and not HOST.startswith("100."):
+    print(f"  Auth    : {'X-App-Key required' if APP_KEY else ('tailnet-only (loopback + Tailscale)' if TAILNET_ONLY else 'off (personal network)')}")
+    if not APP_KEY and not TAILNET_ONLY and HOST not in ("127.0.0.1", "localhost", "::1") and not HOST.startswith("100."):
         print("  [SECURITY WARNING] Listening on non-loopback/non-Tailscale host without PERSONAL_SERVER_KEY!")
     print("=" * 62)
     uvicorn.run(app, host=HOST, port=PORT, log_level="info")

@@ -19,13 +19,16 @@ fi
 _jarvis_tailnet_mode=0
 if [[ -z "${PERSONAL_SERVER_HOST:-}" ]]; then
   if [[ -n "$_jarvis_ts_ip" && -z "${PERSONAL_SERVER_KEY:-}" ]]; then
-    PERSONAL_SERVER_HOST="$_jarvis_ts_ip"
+    PERSONAL_SERVER_HOST="0.0.0.0"   # guard in server.py allows loopback + tailnet only
     _jarvis_tailnet_mode=1
   else
     PERSONAL_SERVER_HOST="0.0.0.0"
   fi
 fi
 export PERSONAL_SERVER_HOST
+if [[ "$_jarvis_tailnet_mode" == "1" ]]; then
+  export PERSONAL_SERVER_TAILNET_ONLY=1
+fi
 
 _jarvis_new_key=0
 if [[ "$_jarvis_tailnet_mode" == "0" && -z "${PERSONAL_SERVER_KEY:-}" ]]; then
@@ -51,7 +54,7 @@ if [[ "$_jarvis_new_key" == "1" ]]; then
   echo "Generated personal server key: $PERSONAL_SERVER_KEY"
 fi
 if [[ "$_jarvis_tailnet_mode" == "1" ]]; then
-  echo "Tailscale tailnet mode: $PERSONAL_SERVER_HOST (private tailnet only, no App key needed on Android)"
+  echo "Tailscale tailnet mode: loopback + $_jarvis_ts_ip only (no App key needed on Android)"
 else
   echo "Personal server key file: $_jarvis_key_dir/personal_server.key (paste into Android ⚙ App key)"
 fi

@@ -1,6 +1,7 @@
 package com.starrk.jarvis
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -13,7 +14,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -38,7 +38,20 @@ class MainActivity : ComponentActivity() {
     private val micPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) startListening() else Toast.makeText(this, "Mic permission needed for voice", Toast.LENGTH_SHORT).show()
+        if (granted) startListening()
+        else Toast.makeText(this, "Mic permission needed for voice", Toast.LENGTH_SHORT).show()
+    }
+
+    private val speechActivityFallback = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        vm.setListening(false)
+        if (result.resultCode == Activity.RESULT_OK) {
+            val heard = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+            if (!heard.isNullOrBlank()) vm.send(heard)
+        }
     }
 
     private val googleSignIn = registerForActivityResult(
@@ -72,13 +85,22 @@ class MainActivity : ComponentActivity() {
         vm.clientWritesFirestore = firestoreUid != null
         if (firestoreUid != null) attachFirestore()
 
-        tts = TextToSpeech(this) { status -> ttsReady = status == TextToSpeech.SUCCESS }
+        tts = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                val res = tts?.setLanguage(Locale.getDefault())
+                if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    tts?.setLanguage(Locale.US)
+                }
+                ttsReady = true
+            } else {
+                ttsReady = false
+            }
+        }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 vm.speak.collect { reply ->
                     if (ttsReady) {
-                        tts?.setLanguage(Locale.getDefault())
                         tts?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
                     }
                 }
@@ -87,7 +109,6 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             JarvisTheme {
-                val ui by vm.state.collectAsState()
                 ChatScreen(
                     vm = vm,
                     onMicClick = { onMicClicked() },
@@ -130,25 +151,51 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun buildSpeechIntent(): Intent =
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+
+    private fun launchSpeechActivityFallback() {
+        val intent = buildSpeechIntent().putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to JARVIS…")
+        runCatching {
+            vm.setListening(true)
+            speechActivityFallback.launch(intent)
+        }.onFailure {
+            vm.setListening(false)
+            Toast.makeText(this, "No speech recognition service found on device", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun startListening() {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            Toast.makeText(this, "Speech recognition not available on this device", Toast.LENGTH_SHORT).show()
+            launchSpeechActivityFallback()
             return
         }
         if (recognizer == null) {
             recognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
                 setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: Bundle?) {}
+                    override fun onReadyForSpeech(params: Bundle?) {
+                        vm.setListening(true)
+                    }
                     override fun onBeginningOfSpeech() {}
                     override fun onRmsChanged(rmsdB: Float) {}
                     override fun onBufferReceived(buffer: ByteArray?) {}
-                    override fun onEndOfSpeech() {}
+                    override fun onEndOfSpeech() {
+                        vm.setListening(false)
+                    }
                     override fun onError(error: Int) {
-                        if (error != SpeechRecognizer.ERROR_NO_MATCH) {
-                            Toast.makeText(this@MainActivity, "Mic error $error", Toast.LENGTH_SHORT).show()
+                        vm.setListening(false)
+                        if (error == SpeechRecognizer.ERROR_CLIENT || error == SpeechRecognizer.ERROR_AUDIO) {
+                            launchSpeechActivityFallback()
+                        } else if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                            Toast.makeText(this@MainActivity, "Voice error $error", Toast.LENGTH_SHORT).show()
                         }
                     }
                     override fun onResults(results: Bundle?) {
+                        vm.setListening(false)
                         val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                             ?.firstOrNull()
                         if (!heard.isNullOrBlank()) vm.send(heard)
@@ -158,12 +205,13 @@ class MainActivity : ComponentActivity() {
                 })
             }
         }
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        runCatching {
+            vm.setListening(true)
+            recognizer?.startListening(buildSpeechIntent())
+        }.onFailure {
+            vm.setListening(false)
+            launchSpeechActivityFallback()
         }
-        recognizer?.startListening(intent)
     }
 
     override fun onDestroy() {
