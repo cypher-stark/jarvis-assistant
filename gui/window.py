@@ -132,15 +132,17 @@ class MainWindow(QMainWindow):
     _quiz_hide_sig  = pyqtSignal()
     _review_sig     = pyqtSignal(str, str, object, object)  # document review payload
 
-    def __init__(self, face_path: str, webengine_available: bool = True):
+    def __init__(self, face_path: str, webengine_available: bool = True,
+                 webengine_reason: str = ""):
         super().__init__()
         self._face_path = face_path
         self._webengine_available = webengine_available
+        self._webengine_reason = webengine_reason
 
         if not webengine_available:
-            # QtWebEngine failed to initialise — the 3D orb and unified web
-            # desktop cannot work. Show explicit degraded state so the user
-            # knows why, instead of silently falling back to the painted core.
+            # QtWebEngine failed to initialise (or was deliberately disabled in
+            # low-RAM mode) — show explicit state instead of silently falling
+            # back to the painted core.
             self._webengine_degraded = True
         else:
             self._webengine_degraded = False
@@ -1948,19 +1950,24 @@ class MainWindow(QMainWindow):
         same live state/audio WebSocket as the browser orb.
         """
         if getattr(self, "_webengine_degraded", False):
-            # QtWebEngine failed to initialise — the 3D orb cannot load.
-            # Show explicit degraded state instead of silently falling back.
+            # QtWebEngine failed to initialise, or the user chose low-RAM mode.
             self._hud_orb = None
             self.hud.hud_style = "deck"
+            reason = getattr(self, "_webengine_reason", "")
+            if reason:
+                msg = (f"SYS: 3D Orb disabled ({reason}) — native HUD core active, "
+                       "saving ~400 MB RAM. Unset it to restore the orb.")
+                printed = f"[GUI] 3D Orb disabled ({reason}); native deck core active."
+            else:
+                msg = ("SYS: QtWebEngine unavailable — 3D Orb disabled, "
+                       "using painted deck core instead. Reinstall PyQt6-WebEngine "
+                       "to restore the 3D Orb.")
+                printed = "[GUI] QtWebEngine unavailable — 3D Orb disabled, deck core active."
             try:
-                self.ui.write_log(
-                    "SYS: QtWebEngine unavailable — 3D Orb disabled, "
-                    "using painted deck core instead. Reinstall PyQt6-WebEngine "
-                    "to restore the 3D Orb."
-                )
+                self.ui.write_log(msg)
             except Exception:
                 pass
-            print("[GUI] QtWebEngine unavailable — 3D Orb disabled, deck core active.", flush=True)
+            print(printed, flush=True)
             return
 
         self._hud_orb = None
@@ -1968,7 +1975,7 @@ class MainWindow(QMainWindow):
         try:
             from PyQt6.QtWebEngineWidgets import QWebEngineView
             from PyQt6.QtWebEngineCore import (
-                QWebEnginePage, QWebEngineSettings,
+                QWebEnginePage, QWebEngineProfile, QWebEngineSettings,
             )
 
             class _HudOrbPage(QWebEnginePage):
@@ -1987,18 +1994,35 @@ class MainWindow(QMainWindow):
                               QWebEnginePage.PermissionPolicy.PermissionDeniedByUser)
                     self.setFeaturePermission(origin, feature, policy)
 
+            # Dedicated off-the-record profile: no HTTP/disk cache, no cookies,
+            # no background storage — keeps the Chromium renderer lean.
+            profile = QWebEngineProfile("jarvis-hud-orb", self)
+            profile.setHttpCacheType(QWebEngineProfile.HttpCacheType.NoCache)
+            profile.setPersistentCookiesPolicy(
+                QWebEngineProfile.PersistentCookiesPolicy.NoPersistentCookies
+            )
+            ps = profile.settings()
+            ps.setAttribute(QWebEngineSettings.WebAttribute.JavascriptEnabled, True)
+            ps.setAttribute(QWebEngineSettings.WebAttribute.WebGLEnabled, True)
+            ps.setAttribute(QWebEngineSettings.WebAttribute.Accelerated2dCanvasEnabled, True)
+            ps.setAttribute(QWebEngineSettings.WebAttribute.LocalStorageEnabled, False)
+            ps.setAttribute(QWebEngineSettings.WebAttribute.PluginsEnabled, False)
+            ps.setAttribute(QWebEngineSettings.WebAttribute.ErrorPageEnabled, False)
+
             view = QWebEngineView(self.hud)
-            page = _HudOrbPage(view)
+            page = _HudOrbPage(profile, view)
             page.setBackgroundColor(QColor(0, 0, 0, 0))
             view.setPage(page)
-            s = view.settings()
-            s.setAttribute(QWebEngineSettings.WebAttribute.JavascriptEnabled, True)
-            s.setAttribute(QWebEngineSettings.WebAttribute.WebGLEnabled, True)
-            s.setAttribute(QWebEngineSettings.WebAttribute.Accelerated2dCanvasEnabled, True)
-            s.setAttribute(QWebEngineSettings.WebAttribute.LocalStorageEnabled, True)
             view.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
             view.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, False)
             self._hud_orb = view
+            self._hud_orb_hidden_since = 0.0
+            self._hud_orb_discarded = False
+            # Free the Chromium renderer after 45 s hidden (drawer / other tab).
+            self._hud_orb_idle = QTimer(self)
+            self._hud_orb_idle.setInterval(15000)
+            self._hud_orb_idle.timeout.connect(self._maybe_discard_hud_orb)
+            self._hud_orb_idle.start()
             self.hud.installEventFilter(self)
             self._hud_cam_stack.currentChanged.connect(
                 lambda *_a: self._refresh_hud_orb_visibility())
@@ -2054,6 +2078,26 @@ class MainWindow(QMainWindow):
                 pass
         return False
 
+    def _set_hud_orb_lifecycle(self, state_name: str) -> None:
+        """Freeze/discard the Chromium renderer while the orb is hidden."""
+        try:
+            from PyQt6.QtWebEngineCore import QWebEnginePage
+            view = getattr(self, "_hud_orb", None)
+            page = view.page() if view is not None else None
+            if page is not None and hasattr(page, "setLifecycleState"):
+                page.setLifecycleState(getattr(QWebEnginePage.LifecycleState, state_name))
+        except Exception:
+            pass
+
+    def _maybe_discard_hud_orb(self) -> None:
+        view = getattr(self, "_hud_orb", None)
+        if view is None or view.isVisible() or getattr(self, "_hud_orb_discarded", False):
+            return
+        since = getattr(self, "_hud_orb_hidden_since", 0.0)
+        if since and time.monotonic() - since >= 45:
+            self._set_hud_orb_lifecycle("Discarded")
+            self._hud_orb_discarded = True
+
     def _refresh_hud_orb_visibility(self) -> None:
         view = getattr(self, "_hud_orb", None)
         if view is None:
@@ -2065,6 +2109,15 @@ class MainWindow(QMainWindow):
         view.setVisible(bool(on))
         if on:
             view.raise_()
+            self._hud_orb_hidden_since = 0.0
+            self._set_hud_orb_lifecycle("Active")
+            if getattr(self, "_hud_orb_discarded", False):
+                self._hud_orb_discarded = False
+                self._load_hud_orb_url()
+        else:
+            self._set_hud_orb_lifecycle("Frozen")
+            if not getattr(self, "_hud_orb_hidden_since", 0.0):
+                self._hud_orb_hidden_since = time.monotonic()
 
     def eventFilter(self, obj, event):
         if obj is self.hud and event.type() == QEvent.Type.Resize:

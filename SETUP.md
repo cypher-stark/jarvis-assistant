@@ -40,7 +40,21 @@ All launchers use the **same shared-key setup** (`personal_server/key_setup.sh` 
 | **Windows** | `set JARVIS_PERSONAL_SERVER=1` then `start-jarvis.bat` | `start-personal-server.bat` |
 
 Check it: `curl http://127.0.0.1:8765/health` → `{"ok": true, ..., "auth_enabled": true}`.
-Useful CLI: `./jarvis status` (or `python jarvis_cli.py status`), `doctor`, `compile`, `tools`.
+Useful CLI: `./jarvis status` (or `python jarvis_cli.py status`), `mem`, `doctor`, `compile`, `tools`.
+
+### Low-RAM mode ( laptops / 8 GB machines )
+
+Chrome/Chromium inside QtWebEngine is the single biggest JARVIS memory consumer (the embedded 3D orb). Three options, no code edits:
+
+| Env var | Effect | Typical saving |
+|---|---|---|
+| `JARVIS_ORB=0` | Skip the 3D Chromium orb; native painted HUD core stays | **~300–900 MB** |
+| `JARVIS_LOW_MEM=1` | Same as above + HUD animation throttled to 20 Hz | **~300–900 MB + less CPU** |
+| *(default)* | Orb stays, but Chromium runs with lean flags, no HTTP/disk cache, freezes when hidden and discards its renderer after 45 s | ~100–300 MB vs. before |
+
+Example: `JARVIS_LOW_MEM=1 JARVIS_PERSONAL_SERVER=1 ./start-jarvis.sh` (macOS/Linux) or
+`set JARVIS_LOW_MEM=1` + `set JARVIS_PERSONAL_SERVER=1` + `start-jarvis.bat` (Windows).
+Measure with `./jarvis mem`. Chromium flags can still be overridden via `QTWEBENGINE_CHROMIUM_FLAGS`.
 
 ---
 

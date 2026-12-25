@@ -102,15 +102,34 @@ def _apply_ui_scale() -> None:
         os.environ["QT_SCALE_FACTOR"] = f"{scale:.2f}"
 
 
+def low_mem_mode() -> bool:
+    """True when the user asked for the minimal-RAM native HUD (no Chromium)."""
+    return os.environ.get("JARVIS_LOW_MEM", "0") == "1"
+
+
+def webengine_disabled() -> str:
+    """Return the reason WebEngine must be skipped, or '' when enabled."""
+    if low_mem_mode():
+        return "JARVIS_LOW_MEM=1"
+    if os.environ.get("JARVIS_ORB", "1") == "0":
+        return "JARVIS_ORB=0"
+    return ""
+
+
 def _apply_webengine_flags() -> None:
-    """Keep WebGL available for the unified desktop's Three.js orb.
+    """Keep WebGL available for the unified desktop's Three.js orb while capping
+    Chromium's RAM/background work.
 
     Must run before QApplication / QtWebEngineCore initialises; an explicit
     QTWEBENGINE_CHROMIUM_FLAGS from the user always wins."""
     if not os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS"):
         os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (
             "--enable-webgl --use-gl=angle --use-angle=swiftshader --disable-gpu-sandbox "
-            "--use-fake-ui-for-media-stream"
+            "--use-fake-ui-for-media-stream "
+            "--disable-background-networking --disable-component-update --disable-sync "
+            "--disable-extensions --disable-translate --no-first-run --no-default-browser-check "
+            "--renderer-process-limit=1 --disable-dev-shm-usage "
+            "--js-flags=--max-old-space-size=128"
         )
 
 
@@ -120,21 +139,25 @@ class JarvisUI:
         _apply_webengine_flags()
         self._app = QApplication.instance() or QApplication(sys.argv)
         self._app.setStyle("Fusion")
-        # Verify QtWebEngine is available — if not, the 3D orb and unified
-        # desktop will silently fall back. Show explicit degraded state so the
-        # user knows why, instead of wondering why the orb is missing.
+        # Verify QtWebEngine is available — if not, or if the user chose low-RAM
+        # mode, use the native painted HUD instead of Chromium (saves 300-900 MB).
         self._webengine_available = False
-        try:
-            from PyQt6.QtWebEngineWidgets import QWebEngineView
-            from PyQt6.QtWebEngineCore import QWebEnginePage
-            self._webengine_available = True
-        except Exception:
-            self._webengine_available = False
+        _reason = webengine_disabled()
+        if _reason:
+            self._webengine_reason = _reason
+        else:
             try:
-                self._app.quit()
+                from PyQt6.QtWebEngineWidgets import QWebEngineView
+                from PyQt6.QtWebEngineCore import QWebEnginePage
+                self._webengine_available = True
             except Exception:
                 pass
-        self._win = MainWindow(face_path, webengine_available=self._webengine_available)
+            self._webengine_reason = ""
+        self._win = MainWindow(
+            face_path,
+            webengine_available=self._webengine_available,
+            webengine_reason=self._webengine_reason,
+        )
         self.root = _RootShim(self._app)
         self._win.show()
 

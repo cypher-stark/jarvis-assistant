@@ -133,9 +133,10 @@ class HudCanvas(QWidget):
                         rnd.uniform(0.7, 1.9), rnd.uniform(0, 6.3), rnd.random() < 0.3)
                        for _ in range(42)]
 
+        self._low_mem = os.environ.get("JARVIS_LOW_MEM", "0") == "1"
         self._tmr = QTimer(self)
         self._tmr.timeout.connect(self._step)
-        self._tmr.start(16)
+        self._tmr.start(50 if self._low_mem else 16)
 
     def glance(self, dx: float, dy: float, hold: float = 1.1) -> None:
         """Ask the avatar to look somewhere for a moment (see HoloAvatar.glance)."""
@@ -423,8 +424,10 @@ class HudCanvas(QWidget):
         self._paint_tick = (self._paint_tick + 1) % 6
         active = (self.speaking or amp > 0.02
                   or self.state in ("THINKING", "PROCESSING"))
-        if _blinked or (self._paint_tick % 2 == 0 if active
-                        else self._paint_tick % 3 == 0):
+        should_paint = (self._low_mem or _blinked or
+                        (self._paint_tick % 2 == 0 if active
+                         else self._paint_tick % 3 == 0))
+        if should_paint:
             # Nothing is on screen when the window is hidden or minimised, so
             # rendering the avatar into it is pure waste — and this app is meant
             # to sit running all day. The animation state above keeps stepping,

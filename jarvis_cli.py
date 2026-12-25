@@ -279,6 +279,37 @@ def cmd_status() -> None:
         print("Verdict     : OK")
 
 
+def cmd_mem() -> None:
+    """Report RAM used by JARVIS processes and show the low-memory option."""
+    try:
+        import psutil
+    except ImportError:
+        print("psutil is required for `jarvis mem`.")
+        return
+    keys = ("jarvis-assistant", "main.py", "personal_server/server.py", "QtWebEngine")
+    rows = []
+    for p in psutil.process_iter(("pid", "name", "cmdline", "memory_info")):
+        try:
+            cmd = " ".join(p.info.get("cmdline") or [])
+            if any(k in cmd for k in keys) and "jarvis_cli.py" not in cmd:
+                rss = p.info["memory_info"].rss / (1024 * 1024)
+                rows.append((rss, p.info["pid"], (p.info.get("name") or "?")))
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            continue
+    rows.sort(reverse=True)
+    if not rows:
+        print("No JARVIS process is running.")
+    else:
+        print(f"{'PID':>7}  {'RSS':>9}  Process")
+        for rss, pid, name in rows:
+            print(f"{pid:>7}  {rss:>7.1f} MB  {name}")
+        print(f"{'TOTAL':>7}  {sum(r[0] for r in rows):>7.1f} MB")
+    vm = psutil.virtual_memory()
+    print(f"System RAM : {vm.percent:.0f}% used ({vm.available / (1024**3):.1f} GB free)")
+    print("Low-RAM mode: JARVIS_LOW_MEM=1 JARVIS_PERSONAL_SERVER=1 ./start-jarvis.sh")
+    print("              (or JARVIS_ORB=0 to disable the 3D Chromium orb only)")
+
+
 def cmd_log(lines: int = 30) -> None:
     p = self_build.LOG_PATH
     if not p.is_file():
@@ -326,6 +357,7 @@ def print_help() -> None:
   jarvis compile                        compileall JARVIS's Python sources
   jarvis thinking on|off|status          toggle native Gemini thinking budget
   jarvis status | jarvis doctor           health check
+  jarvis mem                             RAM used by JARVIS + low-memory tip
   jarvis restart | jarvis heal            restart / auto-recover JARVIS
   jarvis wake | stop | mute | unmute | focus | orb
   jarvis log [lines]                    tail {self_build.LOG_PATH}
@@ -387,6 +419,8 @@ def main(argv: list[str]) -> int:
         print(self_build.compile_self())
     elif low in ("status", "doctor"):
         cmd_status()
+    elif low == "mem":
+        cmd_mem()
     elif low in ("restart", "heal"):
         print(self_build.restart_self())
         if low == "heal":
