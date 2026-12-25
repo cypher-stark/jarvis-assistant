@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>JARVIS // Personal</title>
+<style>
+  :root { --bg:#0b0f14; --panel:#121821; --line:#273142; --orange:#ff7b29; --text:#e6edf3; --muted:#8b949e; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; min-height:100dvh; display:flex; flex-direction:column; }
+  header { display:flex; align-items:center; gap:10px; padding:calc(12px + env(safe-area-inset-top)) 16px 12px; background:#121821; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:2; }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--orange); box-shadow:0 0 10px var(--orange); }
+  .dot.off { background:#ef4444; box-shadow:none; }
+  h1 { margin:0; font-size:17px; font-weight:800; letter-spacing:1.2px; }
+  h1 span { color:var(--orange); }
+  .spacer { flex:1; }
+  button, select, input { font:inherit; color:var(--text); background:#18202b; border:1px solid var(--line); border-radius:10px; }
+  .icon { width:38px; height:38px; font-size:17px; cursor:pointer; }
+  #log { flex:1; overflow-y:auto; padding:18px 14px calc(18px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:12px; }
+  .msg { max-width:88%; padding:11px 13px; border-radius:14px; white-space:pre-wrap; word-break:break-word; border:1px solid var(--line); }
+  .msg.user { align-self:flex-end; background:#23170f; border-color:#5b3419; }
+  .msg.jarvis { align-self:flex-start; background:var(--panel); }
+  .msg.err { border-color:#ef4444; color:#fca5a5; }
+  .who { font:700 10px/1 ui-monospace,Menlo,monospace; letter-spacing:1.6px; color:var(--orange); margin-bottom:6px; }
+  .msg.user .who { color:#ffb066; text-align:right; }
+  footer { padding:10px 12px calc(10px + env(safe-area-inset-bottom)); background:#121821; border-top:1px solid var(--line); }
+  .row { display:flex; gap:8px; align-items:center; }
+  #prompt { flex:1; min-width:0; padding:11px 13px; border-radius:12px; background:#0b0f14; }
+  #send, #mic { background:var(--orange); color:#0b0f14; border:0; font-weight:800; cursor:pointer; }
+  #mic.listening { background:#ef4444; color:#fff; animation:pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity:.65; } }
+  .tools { display:flex; gap:8px; margin-top:8px; align-items:center; flex-wrap:wrap; font-size:12px; color:var(--muted); }
+  .tools select { padding:5px 8px; font-size:12px; }
+  details { position:fixed; inset:0; background:rgba(0,0,0,.78); z-index:5; display:none; align-items:center; justify-content:center; padding:18px; }
+  details[open] { display:flex; }
+  .card { width:100%; max-width:380px; background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:18px; }
+  .card h2 { margin:0 0 12px; font-size:15px; color:var(--orange); letter-spacing:1px; }
+  .card label { display:block; font-size:12px; color:var(--muted); margin:10px 0 4px; }
+  .card input { width:100%; padding:9px 10px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="dot" id="statusDot"></div>
+  <h1>JARVIS<span>.</span> PERSONAL</h1>
+  <div class="spacer"></div>
+  <button class="icon" id="settings" title="Settings">⚙</button>
+</header>
+
+<div id="log"></div>
+
+<footer>
+  <div class="row">
+    <input id="prompt" placeholder="Ask JARVIS anything…" autocomplete="off">
+    <button id="mic" title="Voice input">🎙</button>
+    <button id="send">SEND</button>
+  </div>
+  <div class="tools">
+    <span id="status">connecting…</span>
+    <div class="spacer"></div>
+    <select id="level" title="Thinking level">
+      <option value="minimal">fast</option>
+      <option value="medium">balanced</option>
+      <option value="high">deep</option>
+    </select>
+    <button id="speak" title="Speak replies">🔊 off</button>
+  </div>
+</footer>
+
+<details id="settingsPanel">
+  <div class="card">
+    <h2>PERSONAL SERVER</h2>
+    <label>Server URL (no pairing needed)</label>
+    <input id="baseUrl" placeholder="http://100.x.y.z:8765">
+    <label>Device label</label>
+    <input id="deviceLabel" value="Android">
+    <label>Optional app key (only if server requires it)</label>
+    <input id="appKey" type="password" placeholder="leave blank">
+    <div class="row" style="margin-top:16px">
+      <button class="icon" id="saveSettings" style="flex:1;background:var(--orange);color:#0b0f14;border:0;font-weight:800">SAVE</button>
+      <button class="icon" id="closeSettings">✕</button>
+    </div>
+  </div>
+</details>
+
+<script>
+const $ = id => document.getElementById(id);
+const cfg = {
+  base: localStorage.getItem('jarvis_base') || location.origin,
+  device: localStorage.getItem('jarvis_device') || 'Android',
+  key: localStorage.getItem('jarvis_key') || ''
+};
+$('baseUrl').value = cfg.base; $('deviceLabel').value = cfg.device; $('appKey').value = cfg.key;
+
+function add(role, text, cls='') {
+  const el = document.createElement('div');
+  el.className = 'msg ' + cls;
+  const who = document.createElement('div');
+  who.className = 'who'; who.textContent = role === 'user' ? cfg.device.toUpperCase() : 'JARVIS';
+  const body = document.createElement('div');
+  body.textContent = text;
+  el.append(who, body); $('log').append(el);
+  $('log').scrollTop = $('log').scrollHeight;
+  return body;
+}
+
+async function api(path, opts={}) {
+  const headers = Object.assign({'Content-Type':'application/json'}, opts.headers || {});
+  if (cfg.key) headers['X-App-Key'] = cfg.key;
+  const r = await fetch(cfg.base.replace(/\/$/,'') + path, Object.assign({}, opts, {headers}));
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
+  return data;
+}
+
+async function health() {
+  try {
+    const h = await api('/health');
+    $('statusDot').classList.remove('off');
+    $('status').textContent = 'online · ' + h.url;
+  } catch (e) {
+    $('statusDot').classList.add('off');
+    $('status').textContent = 'offline · ' + cfg.base;
+  }
+}
+
+let busy = false;
+async function send(text) {
+  text = (text || $('prompt').value).trim();
+  if (!text || busy) return;
+  $('prompt').value = ''; busy = true;
+  add('user', text);
+  const out = add('jarvis', '…');
+  try {
+    const r = await api('/api/assistant/quick', {
+      method:'POST',
+      body: JSON.stringify({prompt:text, deviceLabel:cfg.device, thinkingLevel:$('level').value})
+    });
+    out.textContent = r.reply || '(empty reply)';
+    if ($('speak').dataset.on === '1' && 'speechSynthesis' in window) {
+      speechSynthesis.cancel();
+      speechSynthesis.speak(new SpeechSynthesisUtterance(r.reply || ''));
+    }
+  } catch (e) {
+    out.textContent = 'Sir, server error: ' + e.message;
+    out.parentElement.classList.add('err');
+  } finally { busy = false; }
+}
+
+$('send').onclick = () => send();
+$('prompt').addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (SR) {
+  const rec = new SR(); rec.lang = 'en-IN'; rec.interimResults = false;
+  rec.onstart = () => $('mic').classList.add('listening');
+  rec.onend = () => $('mic').classList.remove('listening');
+  rec.onresult = e => send(e.results[0][0].transcript);
+  rec.onerror = e => add('jarvis', 'Mic error: ' + e.error, 'err');
+  $('mic').onclick = () => rec.start();
+} else {
+  $('mic').onclick = () => add('jarvis', 'Voice input needs Chrome on Android.', 'err');
+}
+
+$('speak').onclick = () => {
+  const on = $('speak').dataset.on === '1';
+  $('speak').dataset.on = on ? '0' : '1';
+  $('speak').textContent = on ? '🔊 off' : '🔊 on';
+};
+
+$('settings').onclick = () => $('settingsPanel').open = true;
+$('closeSettings').onclick = () => $('settingsPanel').open = false;
+$('saveSettings').onclick = () => {
+  cfg.base = $('baseUrl').value.trim() || location.origin;
+  cfg.device = $('deviceLabel').value.trim() || 'Android';
+  cfg.key = $('appKey').value.trim();
+  localStorage.setItem('jarvis_base', cfg.base);
+  localStorage.setItem('jarvis_device', cfg.device);
+  localStorage.setItem('jarvis_key', cfg.key);
+  $('settingsPanel').open = false;
+  health();
+};
+
+health();
+setInterval(health, 15000);
+add('jarvis', 'Personal server ready. No pairing needed — just talk to me, sir.');
+</script>
+</body>
+</html>
