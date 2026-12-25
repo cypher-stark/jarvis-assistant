@@ -12,12 +12,16 @@ if (firebaseEnabled) {
     apply(plugin = "com.google.gms.google-services")
     // The real firebase_strings.xml holds your personal Web Client ID and is gitignored.
     // On a fresh clone, copy the tracked template before the first build so R.string
-    // .default_web_client_id always exists when google-services.json is dropped in.
+    // .web_client_id always exists when google-services.json is dropped in. The template
+    // lives outside res/ so AAPT2 never tries to compile it as a resource.
     tasks.register("ensureFirebaseStrings") {
-        val template = file("src/firebase/res/values/firebase_strings.xml.example")
+        val template = file("src/firebase/firebase_strings.xml.example")
         val target = file("src/firebase/res/values/firebase_strings.xml")
         onlyIf { !target.exists() && template.exists() }
-        doLast { target.writeText(template.readText()) }
+        doLast {
+            target.parentFile.mkdirs()
+            target.writeText(template.readText())
+        }
     }
     tasks.matching { it.name.startsWith("pre") && it.name.endsWith("Build") }
         .configureEach { dependsOn("ensureFirebaseStrings") }
@@ -78,7 +82,9 @@ dependencies {
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 

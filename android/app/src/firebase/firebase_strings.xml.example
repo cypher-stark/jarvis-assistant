@@ -2,5 +2,6 @@
 <resources>
     <!-- Replace with your Firebase project's Web API client ID from
          Firebase Console → Project settings → Your apps → Web app. -->
-    <string name="default_web_client_id">YOUR_WEB_CLIENT_ID.apps.googleusercontent.com</string>
+    <!-- Distinct from google-services' own default_web_client_id to avoid duplicate resources. -->
+    <string name="web_client_id" translatable="false">YOUR_WEB_CLIENT_ID.apps.googleusercontent.com</string>
 </resources>

@@ -26,7 +26,7 @@ object FirestoreSync {
 
     fun signInIntent(activity: Activity): Intent? {
         val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-            .requestIdToken(activity.getString(R.string.default_web_client_id))
+            .requestIdToken(activity.getString(R.string.web_client_id))
             .requestEmail()
             .build()
         return GoogleSignIn.getClient(activity, gso).signInIntent

@@ -22,6 +22,10 @@ config/whatsapp_web/
 .env
 .env.*
 # Android app-local Firebase config and signing keys (never commit)
+android/local.properties
+android/.gradle/
+android/app/build/
+android/app/release/
 android/app/google-services.json
 android/app/src/firebase/res/values/firebase_strings.xml
 *service-account*.json
