@@ -14,15 +14,15 @@ else
 fi
 
 if [[ "${JARVIS_PERSONAL_SERVER:-0}" == "1" ]]; then
-  # Bind 0.0.0.0 so the phone can reach the server on Tailscale or the same Wi-Fi.
-  # Set PERSONAL_SERVER_KEY when exposing beyond your private network.
-  export PERSONAL_SERVER_HOST="${PERSONAL_SERVER_HOST:-0.0.0.0}"
+  # Tailscale IP when available, else 0.0.0.0 WITH a generated shared key —
+  # never an open unauthenticated API on shared Wi-Fi.
+  source personal_server/key_setup.sh
   export CONTINUUM_URL="${CONTINUUM_URL:-http://127.0.0.1:${PORT:-${PERSONAL_SERVER_PORT:-8765}}}"
   mkdir -p "$HOME/.jarvis"
   "$PY" personal_server/server.py >> "$HOME/.jarvis/personal_server.log" 2>&1 &
   SERVER_PID=$!
   trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
-  echo "Personal server on $CONTINUUM_URL (log: $HOME/.jarvis/personal_server.log)"
+  echo "Personal server on $CONTINUUM_URL (host: $PERSONAL_SERVER_HOST, log: $HOME/.jarvis/personal_server.log)"
 fi
 
 echo "Starting JARVIS from $(pwd) with $PY (MEM0_ENABLED=$MEM0_ENABLED) ..."

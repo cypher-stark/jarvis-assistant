@@ -18,15 +18,15 @@ Model calls go through `core.gemini` (same API key, fallback ladder and provider
 .venv/bin/python personal_server/server.py
 ```
 
-The launchers (`start-personal-server.command` and `JARVIS_PERSONAL_SERVER=1 ./start-jarvis.command`) bind to `0.0.0.0` by default, so your phone can reach the server over Tailscale **or** the same Wi-Fi. Running `personal_server/server.py` directly auto-detects a Tailscale IP, else `127.0.0.1`. Set `PERSONAL_SERVER_KEY` whenever the server is reachable beyond your own devices.
+The launchers (`start-personal-server.command` and `JARVIS_PERSONAL_SERVER=1 ./start-jarvis.command`) source `personal_server/key_setup.sh`: they bind to your **Tailscale IP** when Tailscale is present, otherwise `0.0.0.0`, and **always generate/load a shared key** at `~/.jarvis/personal_server.key` (chmod 600). Paste that key once into the Android app's ⚙ **App key**; desktop `plugins/continuum_ask.py` reads it automatically. Running `personal_server/server.py` directly auto-detects a Tailscale IP, else `127.0.0.1`, with auth off unless `PERSONAL_SERVER_KEY` is set.
 
 Optional env:
 
 | Var | Default | Meaning |
 |---|---|---|
-| `PERSONAL_SERVER_HOST` | `0.0.0.0` in launchers; Tailscale IP else `127.0.0.1` direct | Bind address |
+| `PERSONAL_SERVER_HOST` | Tailscale IP else `0.0.0.0` in launchers; Tailscale IP else `127.0.0.1` direct | Bind address |
 | `PERSONAL_SERVER_PORT` / `PORT` | `8765` | Port (`PORT` wins for Cloud Run) |
-| `PERSONAL_SERVER_KEY` | *(unset = auth off)* | Optional constant-time `X-App-Key` check for public deployments |
+| `PERSONAL_SERVER_KEY` | auto-generated `~/.jarvis/personal_server.key` in launchers | Constant-time `X-App-Key` check (required on shared Wi-Fi) |
 | `PERSONAL_SYSTEM_PROMPT` | JARVIS persona | Custom assistant instructions |
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | *(unset)* | Optional Firestore sync: path to a Google service account JSON |
 | `FIRESTORE_UID` | *(unset)* | The Firebase Auth UID from Google Sign-In in the Android app |
@@ -34,7 +34,7 @@ Optional env:
 
 ## Use from your Android app
 
-- **Native Kotlin/Compose app (`android/`):** call `POST /api/assistant/quick` with `{"prompt": "...", "deviceLabel": "Android", "thinkingLevel": "minimal"}`. Parse `reply`. No pairing, no auth handshake unless `PERSONAL_SERVER_KEY` is set. Send `"skipFirestorePush": true` when Android writes to Firestore itself, so no message is saved twice.
+- **Native Kotlin/Compose app (`android/`):** call `POST /api/assistant/quick` with `{"prompt": "...", "deviceLabel": "Android", "thinkingLevel": "minimal"}` and `X-App-Key: <contents of ~/.jarvis/personal_server.key>`. Parse `reply`. No pairing, no QR login — just the one Mac-generated key. Send `"skipFirestorePush": true` when Android writes to Firestore itself, so no message is saved twice.
 - **From JARVIS desktop plugin too:** `CONTINUUM_URL=http://127.0.0.1:8765` makes `plugins/continuum_ask.py` hit this server instead of the cloud URL.
 
 ## Other endpoints
@@ -52,7 +52,7 @@ Chat history is stored outside the repo at `~/.jarvis/personal_server_history.js
 Direct history already syncs through this server when Mac JARVIS uses `CONTINUUM_URL=<this server>`. If you also want Google Sign-In + Firestore (Google AI Studio step 3):
 
 1. Create a Firebase project → **Firestore Database** + enable **Google** sign-in provider.
-2. Android: download `google-services.json` into `android/app/` (gitignored), set your **Web client ID** in `android/app/src/firebase/res/values/firebase_strings.xml`, and re-sync Gradle. Firestore sync becomes active automatically and shows a *Sign in with Google* button in the app's ⚙ dialog.
+2. Android: download `google-services.json` into `android/app/` (gitignored), set your **Web client ID** in `android/app/src/firebase/res/values/firebase_strings.xml` (gitignored; on a fresh clone Gradle copies the tracked `.example` template automatically), and re-sync Gradle. Firestore sync becomes active automatically and shows a *Sign in with Google* button in the app's ⚙ dialog.
 3. Mac: create a service account JSON with **Cloud Datastore User** role and run:
    ```bash
    GOOGLE_SERVICE_ACCOUNT_JSON=/path/to/sa.json \

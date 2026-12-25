@@ -24,7 +24,7 @@ Google AI Studio's stack is layered on top as an **optional** module:
 
 1. Open **Android Studio** → **Open** → select this `android/` folder.
 2. Let Gradle sync (Android Studio bundles JDK 17/21 + Android SDK 35 and generates the Gradle wrapper on first open; JDK/SDK are not installed on this Mac).
-3. Start your personal server on the Mac (the launcher binds `0.0.0.0` automatically):
+3. Start your personal server on the Mac (Tailscale IP if available, else `0.0.0.0` **with an auto-generated key** at `~/.jarvis/personal_server.key`):
    ```bash
    cd /Users/malikv/jarvis-assistant
    JARVIS_PERSONAL_SERVER=1 ./start-jarvis.command   # desktop + server, or:
@@ -32,14 +32,14 @@ Google AI Studio's stack is layered on top as an **optional** module:
    ```
 4. Phone: **Developer Options → USB Debugging ON**, connect via USB, press **▶ Run** in Studio.
    - Or test on Wi-Fi without a cable via **Android Studio → Pair Devices Using Wi-Fi**.
-5. In the app, tap **⚙** and set **Server URL** to `http://<your-Mac-IP>:8765` (e.g. `http://100.x.y.z:8765` on Tailscale, or `http://<LAN-IP>:8765` on home Wi-Fi). Bare `100.x.y.z:8765` without `http://` also works now — `ApiClient` adds the scheme.
+5. In the app, tap **⚙** and set **Server URL** to `http://<your-Mac-IP>:8765` (e.g. `http://100.x.y.z:8765` on Tailscale, or `http://<LAN-IP>:8765` on Wi-Fi) and **App key** to the contents of `~/.jarvis/personal_server.key` printed by the launcher. Bare `100.x.y.z:8765` without `http://` also works — `ApiClient` adds the scheme.
    - `10.0.2.2` is the Android emulator's alias for host `localhost` (the default).
-   - Leave **App key** blank unless you set `PERSONAL_SERVER_KEY` on the server.
+   - Auth is ON by default on shared networks so nobody else can spend your Gemini quota; there is no QR or pairing login.
 
 ### Phone connectivity
 
-- **Tailscale (recommended, works on Wi-Fi + mobile data):** `brew install --cask tailscale` on Mac and install Tailscale on the phone, sign into both with the same account, run `tailscale ip -4` on Mac, then use `http://<100.x.y.z>:8765` in ⚙. For private HTTPS: `tailscale serve --bg 8765` and paste the `https://<mac>.<tailnet>.ts.net` URL.
-- **Same Wi-Fi (no Tailscale):** `ipconfig getifaddr en0` on Mac → `http://<that-IP>:8765` in ⚙. Allow Python in the macOS firewall if prompted.
+- **Tailscale (recommended, works on Wi-Fi + mobile data):** `brew install --cask tailscale` on Mac and install Tailscale on the phone, sign into both with the same account, run `tailscale ip -4` on Mac, then use `http://<100.x.y.z>:8765` in ⚙ (the launcher binds only the Tailscale IP automatically). For private HTTPS: `tailscale serve --bg 8765` and paste the `https://<mac>.<tailnet>.ts.net` URL.
+- **Same Wi-Fi (no Tailscale):** `ipconfig getifaddr en0` on Mac → `http://<that-IP>:8765` in ⚙ plus the App key from `~/.jarvis/personal_server.key`. Allow Python in the macOS firewall if prompted.
 - **Secure remote (Cloud Run / VPS):** set `PERSONAL_SERVER_HOST=0.0.0.0`, `PERSONAL_SERVER_KEY=$(openssl rand -hex 24)` and put the same key in ⚙, then remove `network_security_config.xml` and `android:usesCleartextTraffic="true"` from the manifest.
 
 ### Google AI Studio audit fixes applied
@@ -76,7 +76,7 @@ In Android Studio: **Build → Generate Signed App Bundle / APK → APK → Crea
 
 1. Firebase Console → create project → **Firestore Database** + **Authentication → Google** enabled.
 2. Add an Android app (`com.starrk.jarvis`), download `google-services.json` → copy to `android/app/` (gitignored).
-3. From Project settings → **Web API key / Web client ID**, replace `YOUR_WEB_CLIENT_ID` in `android/app/src/firebase/res/values/firebase_strings.xml`.
+3. From Project settings → **Web API key / Web client ID**, replace `YOUR_WEB_CLIENT_ID` in `android/app/src/firebase/res/values/firebase_strings.xml` (gitignored; Gradle auto-copies the tracked `.example` template on a fresh clone).
 4. Android Studio → **Sync Project with Gradle Files** → ⚙ now shows **Sign in with Google**.
 5. On the Mac server, set `GOOGLE_SERVICE_ACCOUNT_JSON` + `FIRESTORE_UID` (see `personal_server/README.md`) to share the same Firestore collection.
 
