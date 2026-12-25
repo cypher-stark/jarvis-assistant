@@ -61,26 +61,38 @@ Direct history already syncs through this server when Mac JARVIS uses `CONTINUUM
    ```
 Both sides read/write `users/{FIRESTORE_UID}/messages` — so a chat started on Android appears in Mac JARVIS's next prompt and vice versa. `pull_messages()` queries `:runQuery` with `ts DESCENDING` and reverses the result, so you always get the **latest** 50 messages, not the oldest. Uses only `requests` + `cryptography` (no new Python dependency).
 
-Recommended owner-only Firestore rules:
+Recommended owner-only Firestore rules are committed as **`personal_server/firestore.rules`** (deny-all default, only `users/{uid}/messages` for the signed-in UID). Deploy them with `firebase deploy --only firestore:rules` after `firebase init firestore` and selecting that file.
 
-```javascript
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /{document=**} { allow read, write: if false; }
-    match /users/{uid}/messages/{msgId} {
-      allow read, create, delete: if request.auth != null && request.auth.uid == uid;
-    }
-  }
-}
-```
+## Remote access: Tailscale (recommended) vs. Cloud Run + HTTPS
 
-## If you host it on a personal VPS / Cloud Run
-
+### Option A — Tailscale (personal, private, Mac stays awake)
 ```bash
-openssl rand -hex 24   # generate a strong key
-PERSONAL_SERVER_HOST=0.0.0.0 PERSONAL_SERVER_PORT=8080 \
-PERSONAL_SERVER_KEY=your-long-random-key \
-.venv/bin/python personal_server/server.py
+brew install --cask tailscale          # macOS; Windows/Linux: https://tailscale.com/download
+tailscale up                           # sign in with the SAME account on Mac + phone
+tailscale ip -4                        # e.g. 100.x.y.z -> Android Server URL: http://100.x.y.z:8765
 ```
-On Cloud Run, `PORT` is injected automatically and `PORT` takes precedence over `PERSONAL_SERVER_PORT`. Behind Caddy/Tailscale Serve you get automatic HTTPS; then point the Android app's **Server URL** at `https://...` and enter the same key in **App key**, and remove cleartext HTTP from `android/`.
+`personal_server/key_setup.sh` automatically binds the Tailscale IP when present (private to your tailnet) and generates/loads `~/.jarvis/personal_server.key` → paste into Android ⚙ **App key**. For private HTTPS without opening any firewall port:
+```bash
+tailscale serve --bg 8765
+# Android Server URL becomes https://<your-machine>.<tailnet>.ts.net
+```
+Once on HTTPS, remove `network_security_config.xml` and `android:usesCleartextTraffic="true"` from `android/app/src/main/AndroidManifest.xml`.
+
+### Option B — Cloud Run + HTTPS (works even when the Mac is asleep)
+```bash
+# 1. Store your Gemini config (config/api_keys.json) and app key as secrets.
+#    Never commit or bake either into the image.
+gcloud secrets create jarvis-config --data-file=config/api_keys.json
+gcloud secrets create jarvis-app-key --data-file=~/.jarvis/personal_server.key
+
+# 2. Build & push from the repo root (uses personal_server/Dockerfile + .dockerignore).
+gcloud builds submit --tag gcr.io/$PROJECT_ID/jarvis-personal-server
+
+# 3. Deploy (PORT=8080 is injected by Cloud Run and takes precedence).
+gcloud run deploy jarvis-personal-server \
+  --image gcr.io/$PROJECT_ID/jarvis-personal-server \
+  --region us-central1 --no-allow-unauthenticated \
+  --set-secrets=/app/config/api_keys.json=jarvis-config:latest \
+  --set-secrets="PERSONAL_SERVER_KEY=jarvis-app-key:latest"
+```
+Cloud Run's `--no-allow-unauthenticated` requires an IAM identity token; for a simple `X-App-Key` call from Android use `--allow-unauthenticated` **with** `PERSONAL_SERVER_KEY` enforced by the app (the server returns 401 without it). Point Android **Server URL** at the `https://…run.app` URL and **App key** at the 48-hex secret, then remove cleartext HTTP from `android/`.

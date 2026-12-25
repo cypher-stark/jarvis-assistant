@@ -1,0 +1,14 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Deny everything else, then open only the signed-in user's messages.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+    match /users/{uid}/messages/{msgId} {
+      allow read, create, delete: if request.auth != null && request.auth.uid == uid;
+      // Updates are never issued by the Android client or the Mac server.
+      allow update: if false;
+    }
+  }
+}

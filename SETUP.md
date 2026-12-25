@@ -80,7 +80,8 @@ export PORT=8765          # Cloud Run sets PORT itself and takes precedence
 python personal_server/server.py
 ```
 
-- **Cloud Run / VPS + Caddy:** deploy `personal_server/server.py` with `PERSONAL_SERVER_KEY`; put the same key in Android ⚙ **App key**; then delete `network_security_config.xml` and `android:usesCleartextTraffic="true"` from `android/app/src/main/AndroidManifest.xml` so the app only uses HTTPS.
+- **Tailscale (recommended for one personal setup):** `tailscale up` on Mac/PC + phone, then `tailscale serve --bg 8765` for private HTTPS; full commands in [`personal_server/README.md`](personal_server/README.md#remote-access-tailscale-recommended-vs-cloud-run--https).
+- **Cloud Run / VPS + Caddy:** build with [`personal_server/Dockerfile`](personal_server/Dockerfile) (`.dockerignore` excludes all secrets), deploy with `PERSONAL_SERVER_KEY` from Secret Manager; put the same key in Android ⚙ **App key**; then delete `network_security_config.xml` and `android:usesCleartextTraffic="true"` from `android/app/src/main/AndroidManifest.xml` so the app only uses HTTPS.
 - **GitHub online:** every push to `main` runs `.github/workflows/ci.yml` (strict `pip install -r requirements.txt`, `compileall`, unittest, pytest, providers self-test, headless smoke, `py_compile`) on Linux/macOS/Windows × Python 3.11/3.13. Manual retry: Actions → **CI** → **Run workflow** (`workflow_dispatch`).
 
 ---
@@ -88,6 +89,8 @@ python personal_server/server.py
 ## 5. Optional Firebase sync
 
 Firebase is a source-set switch, active only when `android/app/google-services.json` exists (gitignored). `firebase_strings.xml` is also gitignored; Gradle copies the tracked `firebase_strings.xml.example` automatically on a fresh clone. Put your **Web client ID** in `android/app/src/firebase/res/values/firebase_strings.xml`; set `GOOGLE_SERVICE_ACCOUNT_JSON` + `FIRESTORE_UID` on the server to share `users/{uid}/messages` in real time. Android sends `skipFirestorePush: true` so messages are never saved twice.
+
+Deploy the owner-only rules from [`personal_server/firestore.rules`](personal_server/firestore.rules) (`firebase deploy --only firestore:rules`): deny-all by default, only `users/{uid}/messages` readable/writable by `request.auth.uid == uid`.
 
 ---
 
