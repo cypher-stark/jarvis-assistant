@@ -18,7 +18,11 @@ Model calls go through `core.gemini` (same API key, fallback ladder and provider
 .venv/bin/python personal_server/server.py
 ```
 
-The launchers (`start-personal-server.command` and `JARVIS_PERSONAL_SERVER=1 ./start-jarvis.command`) source `personal_server/key_setup.sh`: they bind to your **Tailscale IP** when Tailscale is present, otherwise `0.0.0.0`, and **always generate/load a shared key** at `~/.jarvis/personal_server.key` (chmod 600). Paste that key once into the Android app's ⚙ **App key**; desktop `plugins/continuum_ask.py` reads it automatically. Running `personal_server/server.py` directly auto-detects a Tailscale IP, else `127.0.0.1`, with auth off unless `PERSONAL_SERVER_KEY` is set.
+The launchers (`start-personal-server.command` and `JARVIS_PERSONAL_SERVER=1 ./start-jarvis.command`) source `personal_server/key_setup.sh`:
+- **Tailscale up** → bind **only your Tailscale IP** (private to your tailnet). Tailscale is the auth boundary, so **no `X-App-Key` is required** — the Android app works out of the box on any device in your tailnet.
+- **No Tailscale** → bind `0.0.0.0` **with an auto-generated shared key** at `~/.jarvis/personal_server.key` (chmod 600). Paste that key once into Android ⚙ **App key**; desktop `plugins/continuum_ask.py` reads it automatically.
+
+Running `personal_server/server.py` directly auto-detects a Tailscale IP, else `127.0.0.1`, with auth off unless `PERSONAL_SERVER_KEY` is set.
 
 Optional env:
 
@@ -26,7 +30,7 @@ Optional env:
 |---|---|---|
 | `PERSONAL_SERVER_HOST` | Tailscale IP else `0.0.0.0` in launchers; Tailscale IP else `127.0.0.1` direct | Bind address |
 | `PERSONAL_SERVER_PORT` / `PORT` | `8765` | Port (`PORT` wins for Cloud Run) |
-| `PERSONAL_SERVER_KEY` | auto-generated `~/.jarvis/personal_server.key` in launchers | Constant-time `X-App-Key` check (required on shared Wi-Fi) |
+| `PERSONAL_SERVER_KEY` | auto-generated `~/.jarvis/personal_server.key` without Tailscale; empty in tailnet-only mode | Constant-time `X-App-Key` check (required on shared Wi-Fi) |
 | `PERSONAL_SYSTEM_PROMPT` | JARVIS persona | Custom assistant instructions |
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | *(unset)* | Optional Firestore sync: path to a Google service account JSON |
 | `FIRESTORE_UID` | *(unset)* | The Firebase Auth UID from Google Sign-In in the Android app |
@@ -71,7 +75,7 @@ brew install --cask tailscale          # macOS; Windows/Linux: https://tailscale
 tailscale up                           # sign in with the SAME account on Mac + phone
 tailscale ip -4                        # e.g. 100.x.y.z -> Android Server URL: http://100.x.y.z:8765
 ```
-`personal_server/key_setup.sh` automatically binds the Tailscale IP when present (private to your tailnet) and generates/loads `~/.jarvis/personal_server.key` → paste into Android ⚙ **App key**. For private HTTPS without opening any firewall port:
+`personal_server/key_setup.sh` automatically binds the Tailscale IP when present (private to your tailnet) and disables `X-App-Key`, so the Android APK works with zero configuration on your tailnet. Set `jarvis.server=http://<tailscale-ip>:8765` in gitignored `android/local.properties` before building. For private HTTPS without opening any firewall port:
 ```bash
 tailscale serve --bg 8765
 # Android Server URL becomes https://<your-machine>.<tailnet>.ts.net

@@ -61,7 +61,16 @@ class ChatViewModel(private val prefs: AppPrefs) : ViewModel() {
                 serverUrl = ApiClient.health(s.baseUrl, s.appKey)
                 _state.update { it.copy(online = true, status = "online · $serverUrl", error = null) }
             } catch (e: Exception) {
-                _state.update { it.copy(online = false, status = "offline · ${s.baseUrl}", error = e.message) }
+                val msg = if (e.message == "Unauthorized")
+                    "Unauthorized — open ⚙ and set App key from ~/.jarvis/personal_server.key"
+                else e.message
+                _state.update {
+                    it.copy(
+                        online = false,
+                        status = if (e.message == "Unauthorized") "auth required · ${s.baseUrl}" else "offline · ${s.baseUrl}",
+                        error = msg,
+                    )
+                }
             }
         }
     }
@@ -100,7 +109,9 @@ class ChatViewModel(private val prefs: AppPrefs) : ViewModel() {
                 onLocalMessage?.invoke(replyMsg)
                 if (cur.settings.speakReplies) _speak.tryEmit(reply)
             } catch (e: Exception) {
-                val err = "Sir, server error: ${e.message}"
+                val err = if (e.message == "Unauthorized")
+                    "Sir, server error: Unauthorized — open ⚙ and set the App key from ~/.jarvis/personal_server.key"
+                else "Sir, server error: ${e.message}"
                 val errMsg = ChatMessage(nextId++, Role.JARVIS, err)
                 _state.update {
                     it.copy(

@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -27,6 +29,19 @@ if (firebaseEnabled) {
         .configureEach { dependsOn("ensureFirebaseStrings") }
 }
 
+// Local-only auto-provisioning (android/local.properties is gitignored):
+//   jarvis.server=http://<your-Mac-Tailscale-IP>:8765
+//   jarvis.appKey=<contents of ~/.jarvis/personal_server.key>
+// Nothing secret is ever committed or baked into a published build; a plain
+// fresh clone falls back to the emulator address and an empty key.
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+val localServer = localProps.getProperty("jarvis.server", "").trim().ifBlank { "http://10.0.2.2:8765" }
+val localAppKey = localProps.getProperty("jarvis.appKey", "").trim()
+    .replace("\\", "\\\\").replace("\"", "\\\"")
+
 android {
     namespace = "com.starrk.jarvis"
     compileSdk = 35
@@ -37,9 +52,8 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
-        // 10.0.2.2 = host Mac from the Android emulator. On a real phone, set
-        // your Mac's Tailscale/LAN IP in the app's ⚙ settings (no rebuild needed).
-        buildConfigField("String", "DEFAULT_SERVER", "\"http://10.0.2.2:8765\"")
+        buildConfigField("String", "DEFAULT_SERVER", "\"$localServer\"")
+        buildConfigField("String", "DEFAULT_APP_KEY", "\"$localAppKey\"")
         buildConfigField("Boolean", "FIREBASE_ENABLED", firebaseEnabled.toString())
     }
 

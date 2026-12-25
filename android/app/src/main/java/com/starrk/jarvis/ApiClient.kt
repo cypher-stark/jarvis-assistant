@@ -12,6 +12,7 @@ import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
+import retrofit2.http.Query
 import java.util.concurrent.TimeUnit
 
 /** Wire models for personal_server/server.py (same contract as Continuum). */
@@ -38,6 +39,12 @@ interface JarvisApi {
 
     @GET("health")
     suspend fun health(@Header("X-App-Key") key: String?): Response<HealthResponse>
+
+    @GET("api/history")
+    suspend fun history(
+        @Header("X-App-Key") key: String?,
+        @Query("deviceLabel") deviceLabel: String,
+    ): Response<Map<String, Any?>>
 
     @POST("api/reset")
     suspend fun reset(
@@ -110,10 +117,14 @@ object ApiClient {
             ?: throw IllegalStateException("Empty reply from server")
     }
 
-    suspend fun health(base: String, key: String): String = withContext(Dispatchers.IO) {
+    /** Reachability + auth check; /health is public, so also probe /api/history. */
+    suspend fun health(base: String, key: String, device: String = "Android"): String = withContext(Dispatchers.IO) {
         val clean = base.trim().trimEnd('/')
         val url = if (clean.startsWith("http://") || clean.startsWith("https://")) clean else "http://$clean"
-        unwrap(service(base).health(keyOrNull(key))).url ?: url
+        val api = service(base)
+        unwrap(api.health(keyOrNull(key)))
+        unwrap(api.history(keyOrNull(key), device))
+        url
     }
 
     suspend fun reset(base: String, device: String, key: String) = withContext(Dispatchers.IO) {

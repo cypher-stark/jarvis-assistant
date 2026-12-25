@@ -301,7 +301,7 @@ private fun SettingsDialog(
                 OutlinedTextField(
                     value = key,
                     onValueChange = { key = it },
-                    label = { Text("App key (optional, X-App-Key)", color = JarvisMuted) },
+                    label = { Text("App key (X-App-Key, auto-loaded if set at build)", color = JarvisMuted) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )

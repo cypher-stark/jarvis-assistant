@@ -27,10 +27,9 @@ macOS extras: `brew install ffmpeg portaudio`.
 
 ## 2. Launch desktop JARVIS + personal server
 
-All launchers use the **same shared-key setup** (`personal_server/key_setup.sh` on macOS/Linux, `personal_server/key_setup.bat` on Windows):
-- Tailscale installed → binds only your **Tailscale IP** (private to your tailnet).
-- Otherwise → binds `0.0.0.0` **with an auto-generated 48-hex key** at `~/.jarvis/personal_server.key` (`%USERPROFILE%\.jarvis\personal_server.key` on Windows, chmod 600 / ACL user-only).
-- Auth is **ON by default on shared networks**: `POST /api/assistant/quick` returns **401** without `X-App-Key`. `/health` stays public.
+All launchers use the **same private-by-default setup** (`personal_server/key_setup.sh` on macOS/Linux, `personal_server/key_setup.bat` on Windows):
+- **Tailscale up → binds only your Tailscale IP.** Tailscale *is* the auth boundary (private tailnet), so **no App key is needed** on Android — install the APK and talk. `auth_enabled: false` means "tailnet-only", not "open to the internet".
+- **No Tailscale → binds `0.0.0.0` with an auto-generated 48-hex key** at `~/.jarvis/personal_server.key` (`%USERPROFILE%\.jarvis\personal_server.key` on Windows, chmod 600 / ACL user-only). Auth is ON on shared Wi-Fi: `POST /api/assistant/quick` returns **401** without `X-App-Key`. `/health` stays public.
 - Desktop `plugins/continuum_ask.py` sends that key automatically when `CONTINUUM_URL` points to the local server.
 
 | OS | Desktop JARVIS + personal server | Personal server only |
@@ -39,7 +38,7 @@ All launchers use the **same shared-key setup** (`personal_server/key_setup.sh` 
 | **Linux** | `JARVIS_PERSONAL_SERVER=1 ./start-jarvis.sh` | `./start-personal-server.sh` |
 | **Windows** | `set JARVIS_PERSONAL_SERVER=1` then `start-jarvis.bat` | `start-personal-server.bat` |
 
-Check it: `curl http://127.0.0.1:8765/health` → `{"ok": true, ..., "auth_enabled": true}`.
+Check it: `curl http://127.0.0.1:8765/health` (or `http://<tailscale-ip>:8765/health` in tailnet mode).
 Useful CLI: `./jarvis status` (or `python jarvis_cli.py status`), `mem`, `doctor`, `compile`, `tools`.
 
 ### Low-RAM mode ( laptops / 8 GB machines )
@@ -60,12 +59,9 @@ Measure with `./jarvis mem`. Chromium flags can still be overridden via `QTWEBEN
 
 ## 3. Phone / Android client (all OS hosts)
 
-1. Open `android/` in **Android Studio** → Gradle Sync → USB Debugging ON → **▶ Run** (or build a signed APK: Build → Generate Signed App Bundle / APK → APK; keystore outside the repo, e.g. `~/.android/jarvis-release.jks`).
-2. In the app **⚙**:
-   - **Server URL** = `http://<host-IP>:8765` (bare `host:port` also works; emulator uses `http://10.0.2.2:8765`).
-   - **App key** = contents of the key file printed by the launcher (`cat ~/.jarvis/personal_server.key` / `type %USERPROFILE%\.jarvis\personal_server.key`).
-3. Same Wi-Fi: find host IP with `ipconfig getifaddr en0` (macOS), `hostname -I` (Linux), `ipconfig` (Windows).
-4. Tailscale (recommended, works on Wi-Fi + mobile data): `brew install --cask tailscale` / Linux `curl -fsSL https://tailscale.com/install.sh | sh` / Windows installer → sign in with the same account on Mac/PC/phone → `tailscale ip -4` → use `http://<100.x.y.z>:8765`. Private HTTPS: `tailscale serve --bg 8765` and paste the `https://…ts.net` URL.
+1. **Tailscale (recommended — zero-config):** install on host + phone, sign in with the same account. Launch JARVIS; it binds only `100.x.y.z` and needs **no key**. Put `jarvis.server=http://<100.x.y.z>:8765` in gitignored `android/local.properties`, build a signed APK, install → app shows **ONLINE** and works immediately (no typing in ⚙). Private HTTPS: `tailscale serve --bg 8765` and paste `https://…ts.net`.
+2. **Same Wi-Fi without Tailscale:** find host IP (`ipconfig getifaddr en0` / `hostname -I` / `ipconfig`), put `jarvis.server=http://<host-IP>:8765` and `jarvis.appKey=<key file>` in `android/local.properties`, or set both in app **⚙** (App key = `cat ~/.jarvis/personal_server.key` / `type %USERPROFILE%\.jarvis\personal_server.key`). Emulator uses `http://10.0.2.2:8765`.
+3. Build: open `android/` in **Android Studio** (AGP 8.13.2 / Gradle 8.13) → Gradle Sync → USB Debugging ON → **▶ Run**, or `./gradlew assembleRelease` + `zipalign`/`apksigner` with a keystore outside the repo (`~/.android/jarvis-release.jks`), then `adb install -r app-release.apk`.
 
 ---
 

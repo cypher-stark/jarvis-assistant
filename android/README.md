@@ -70,7 +70,7 @@ Google AI Studio's stack is layered on top as an **optional** module:
 
 ### Headless build (no Android Studio GUI)
 
-On this Mac the toolchain is bootstrapped outside the repo (`~/.jarvis/android-toolchain/jdk17`, `~/Library/Android/sdk` with platform 35 + build-tools 35, Gradle 8.9 via the committed wrapper):
+On this Mac the toolchain is bootstrapped outside the repo (`~/.jarvis/android-toolchain/jdk17`, `~/Library/Android/sdk` with platform 35 + build-tools 35, Gradle 8.13 via the committed wrapper; AGP 8.13.2):
 
 ```bash
 export JAVA_HOME="$HOME/.jarvis/android-toolchain/jdk17"
@@ -79,6 +79,19 @@ cd /Users/malikv/jarvis-assistant/android
 ./gradlew assembleDebug          # -> app/build/outputs/apk/debug/app-debug.apk
 ./gradlew assembleRelease        # -> app/build/outputs/apk/release/app-release-unsigned.apk
 ```
+
+### Zero-config install on your own phone
+
+`personal_server/key_setup.sh` detects Tailscale: when Tailscale is up it binds **only** your tailnet IP and auth is the tailnet itself, so the Android app needs **no App key** at all. Add the server address to the gitignored `android/local.properties` before building:
+
+```properties
+sdk.dir=/Users/malikv/Library/Android/sdk
+jarvis.server=http://<tailscale-ip>:8765
+# Only needed without Tailscale (shared Wi-Fi mode):
+# jarvis.appKey=<contents of ~/.jarvis/personal_server.key>
+```
+
+Gradle injects `DEFAULT_SERVER` / `DEFAULT_APP_KEY` into `BuildConfig` from that local file only — no key or private IP is committed. Without Tailscale, the server binds `0.0.0.0` with a generated `X-App-Key`, so set `jarvis.appKey` or paste the key in app ⚙.
 
 ## Signed APK
 
