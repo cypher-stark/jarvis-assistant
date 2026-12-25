@@ -23,7 +23,7 @@ Google AI Studio's stack is layered on top as an **optional** module:
 ## Run on your phone (Android Studio)
 
 1. Open **Android Studio** → **Open** → select this `android/` folder.
-2. Let Gradle sync (Android Studio bundles JDK 17/21 + Android SDK 35 and generates the Gradle wrapper on first open; JDK/SDK are not installed on this Mac).
+2. Let Gradle sync (Android Studio bundles JDK 17/21 + Android SDK 35; the Gradle wrapper `gradlew` + `gradle-wrapper.jar` are committed, and `local.properties` is gitignored).
 3. Start your personal server on the Mac (Tailscale IP if available, else `0.0.0.0` **with an auto-generated key** at `~/.jarvis/personal_server.key`):
    ```bash
    cd /Users/malikv/jarvis-assistant
@@ -68,9 +68,33 @@ Google AI Studio's stack is layered on top as an **optional** module:
 | `app/src/main/AndroidManifest.xml` | `INTERNET`, `RECORD_AUDIO`, cleartext LAN/Tailscale traffic |
 | `app/src/main/res/xml/network_security_config.xml` | Allows `http://` to your personal server (remove when moving to HTTPS) |
 
+### Headless build (no Android Studio GUI)
+
+On this Mac the toolchain is bootstrapped outside the repo (`~/.jarvis/android-toolchain/jdk17`, `~/Library/Android/sdk` with platform 35 + build-tools 35, Gradle 8.9 via the committed wrapper):
+
+```bash
+export JAVA_HOME="$HOME/.jarvis/android-toolchain/jdk17"
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+cd /Users/malikv/jarvis-assistant/android
+./gradlew assembleDebug          # -> app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleRelease        # -> app/build/outputs/apk/release/app-release-unsigned.apk
+```
+
 ## Signed APK
 
 In Android Studio: **Build → Generate Signed App Bundle / APK → APK → Create new keystore** (store the `.jks` safely outside the repo — it is never committed). Your app, your signing key, your code.
+
+Or sign the unsigned release APK from the CLI with a keystore kept outside the repo:
+
+```bash
+keytool -genkeypair -v -keystore ~/.android/jarvis-release.jks -alias jarvis \
+  -keyalg RSA -keysize 2048 -validity 10000
+$ANDROID_HOME/build-tools/35.0.0/zipalign -v -p 4 \
+  app/build/outputs/apk/release/app-release-unsigned.apk app-release-aligned.apk
+$ANDROID_HOME/build-tools/35.0.0/apksigner sign --ks ~/.android/jarvis-release.jks \
+  --out app-release.apk app-release-aligned.apk
+$ANDROID_HOME/platform-tools/adb install -r app-release.apk
+```
 
 ## Enable optional Firebase Firestore sync (Google AI Studio step 3)
 
