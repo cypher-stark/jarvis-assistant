@@ -1,12 +1,25 @@
 """Drop-in JARVIS plugin to send quick queries to your Continuum cloud assistant."""
 
 import os
+from pathlib import Path
+
 import requests
 
 CONTINUUM_URL = os.environ.get(
     "CONTINUUM_URL",
     "https://ais-pre-kqefeo7s57x3ujo43q4mqi-925349980056.asia-east1.run.app",
 ).rstrip("/")
+
+
+def _app_key() -> str:
+    """Shared key for the local personal server (no pairing, just one Mac-side key)."""
+    key = (os.environ.get("CONTINUUM_KEY") or os.environ.get("PERSONAL_SERVER_KEY") or "").strip()
+    if not key:
+        try:
+            key = (Path.home() / ".jarvis" / "personal_server.key").read_text(encoding="utf-8").strip()
+        except OSError:
+            key = ""
+    return key
 
 PLUGIN = {
     "name": "continuum_ask",
@@ -49,6 +62,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             pass
 
     try:
+        key = _app_key()
+        headers = {"X-App-Key": key} if key else {}
         resp = requests.post(
             f"{CONTINUUM_URL}/api/assistant/quick",
             json={
@@ -56,6 +71,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                 "deviceLabel": "Mac JARVIS",
                 "thinkingLevel": thinking_level,
             },
+            headers=headers,
             timeout=15,
         )
         if not resp.ok:

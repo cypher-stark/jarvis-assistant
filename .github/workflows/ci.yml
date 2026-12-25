@@ -5,6 +5,7 @@ on:
     branches: [ main, master ]
   pull_request:
     branches: [ main, master ]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -24,10 +25,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
@@ -69,6 +70,12 @@ jobs:
           python -m unittest discover -s tools -p "test_*.py" -v
           python -m providers._tests
 
+      - name: Run pytest (async + subtests)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python -m pytest -q tools -o asyncio_default_fixture_loop_scope=function
+
       - name: Headless smoke test (no display)
         env:
           QT_QPA_PLATFORM: offscreen
@@ -80,8 +87,8 @@ jobs:
           python -m py_compile main.py ui.py jarvis_cli.py core/self_build.py core/plan_board.py core/self_improvement.py core/owner_auth.py core/mac_auth.py core/pty_bridge.py core/file_lock.py dashboard/server.py actions/self_improvement.py actions/run_cli_command.py
 
       - name: Upload test artifacts
-        if: failure()
-        uses: actions/upload-artifact@v4
+        if: failure() && hashFiles('memory/jarvis_self_improvements.jsonl') != ''
+        uses: actions/upload-artifact@v7
         with:
           name: test-logs-${{ matrix.os }}-${{ matrix.python-version }}
           path: |

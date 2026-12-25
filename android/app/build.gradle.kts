@@ -10,6 +10,17 @@ plugins {
 val firebaseEnabled = file("google-services.json").exists()
 if (firebaseEnabled) {
     apply(plugin = "com.google.gms.google-services")
+    // The real firebase_strings.xml holds your personal Web Client ID and is gitignored.
+    // On a fresh clone, copy the tracked template before the first build so R.string
+    // .default_web_client_id always exists when google-services.json is dropped in.
+    tasks.register("ensureFirebaseStrings") {
+        val template = file("src/firebase/res/values/firebase_strings.xml.example")
+        val target = file("src/firebase/res/values/firebase_strings.xml")
+        onlyIf { !target.exists() && template.exists() }
+        doLast { target.writeText(template.readText()) }
+    }
+    tasks.matching { it.name.startsWith("pre") && it.name.endsWith("Build") }
+        .configureEach { dependsOn("ensureFirebaseStrings") }
 }
 
 android {
