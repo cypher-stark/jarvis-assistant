@@ -21,7 +21,7 @@ import threading
 import time
 from pathlib import Path
 
-from core.owner_auth import is_locked, verify as owner_verify, audit
+from core.owner_auth import audit, is_locked
 
 # How long a successful sudo/macOS auth stays valid (seconds).
 _AUTH_TTL_SECONDS = 300   # 5 minutes

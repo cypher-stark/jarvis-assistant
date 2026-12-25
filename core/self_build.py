@@ -202,7 +202,8 @@ def _syntax_check(path: Path, text: str) -> str | None:
     return None
 
 
-def write_source(path: str, content: str, *, reason: str = "") -> str:
+def write_source(path: str, content: str, *, reason: str = "",
+                 owner_token: str | None = None) -> str:
     """Write a project file with backup + syntax check; rolls back on bad syntax.
 
     Cross-process fcntl lock serialises writes so two JARVIS processes never
@@ -210,33 +211,29 @@ def write_source(path: str, content: str, *, reason: str = "") -> str:
 
     Foundational files (see _FOUNDATIONAL_FILES) additionally require owner
     authorization and macOS administrator consent (password dialog or sudo -n)
-    before they may be edited.
+    before they may be edited. `owner_token` may be passed explicitly (from
+    self_improvement.edit_foundational); otherwise ~/.jarvis/owner_token.cache
+    is consulted when the owner lock is enabled.
     """
     import fcntl as _fcntl
     from core.mac_auth import require_admin_for_edit
-    from core.owner_auth import verify as owner_verify
-    import time as _time
+    from core.owner_auth import is_locked
 
     p = safe_path(path)
     rel = p.relative_to(ROOT).as_posix()
 
     # Foundational files need owner token + macOS admin consent.
     if rel in _FOUNDATIONAL_FILES:
-        owner_token = ""
-        # Check if an owner key exists and is unlocked.
-        from core.owner_auth import is_locked, KEY_FILE
-        if is_locked():
-            # Try to read a cached token from the environment or a temporary file.
-            # The caller (self_improvement tool) passes token via reason or we
-            # check ~/.jarvis/owner_token cache.
+        token = (owner_token or "").strip()
+        if not token and is_locked():
             token_cache = Path.home() / ".jarvis" / "owner_token.cache"
             if token_cache.is_file():
                 try:
-                    owner_token = token_cache.read_text(encoding="utf-8").strip()
+                    token = token_cache.read_text(encoding="utf-8").strip()
                 except Exception:
-                    owner_token = ""
+                    token = ""
         try:
-            require_admin_for_edit(rel, owner_token or None)
+            require_admin_for_edit(rel, token or None)
         except PermissionError as exc:
             return str(exc)
 
@@ -331,11 +328,28 @@ def status() -> dict:
     except Exception:
         pid = None
 
+    hud = None
+    hud_error = ""
+    if pid:
+        try:
+            import json as _json
+            import urllib.request as _ur
+            with _ur.urlopen(f"http://127.0.0.1:{PORT}/api/hud-state", timeout=2) as r:
+                data = _json.loads(r.read().decode("utf-8"))
+            if isinstance(data, dict) and data:
+                hud = data
+            else:
+                hud_error = "empty"
+        except Exception as e:
+            hud_error = type(e).__name__
+    else:
+        hud_error = "not running"
+
     return {
         "root": str(ROOT),
         "port": PORT,
         "pid": pid,
         "log": str(LOG_PATH),
-        "hud": None,
-        "hud_error": "",
+        "hud": hud,
+        "hud_error": hud_error,
     }

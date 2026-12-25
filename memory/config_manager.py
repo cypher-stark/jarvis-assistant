@@ -10,7 +10,7 @@ from pathlib import Path
 # encrypted before they ever touch api_keys.json, so a copied or synced settings
 # file is not enough to steal them. Falls back to plaintext when protection is
 # unavailable on this system (a server without a keyring, for example).
-from core.secretstore import protect as _protect_secret, reveal as _reveal_secret
+from core.secretstore import protect as _protect_secret, reveal as _reveal_secret, is_protected as _is_protected
 
 # Setting names whose values are secrets and must never be written as plaintext.
 _SECRET_SETTINGS = {"gemini_api_key"}
@@ -465,6 +465,11 @@ def _patch_config(**fields) -> None:
     handled instead of nine."""
     ensure_config_dir()
     data = _read_for_write()
+    # Never write a secret setting as plaintext — protect before it touches disk.
+    for _name in _SECRET_SETTINGS:
+        _val = fields.get(_name)
+        if isinstance(_val, str) and _val and not _is_protected(_val):
+            fields[_name] = _protect_secret(_val, _name)
     data.update(fields)
     _write_config(data, force=True)
 

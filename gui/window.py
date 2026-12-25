@@ -2204,28 +2204,20 @@ class MainWindow(QMainWindow):
         self._open_orb_web()
 
     def _open_orb_web(self) -> None:
-        """Open the full WebGL 3D Orb page in a browser app window."""
-        url = self._get_orb_base_url() + "/orb"
-        try:
-            import shutil, subprocess
-            browser = None
-            for name in ("google-chrome", "chromium", "msedge", "chrome"):
-                found = shutil.which(name)
-                if found:
-                    browser = found
-                    break
-            if not browser and _OS == "Darwin":
-                mac_chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-                if os.path.isfile(mac_chrome):
-                    browser = mac_chrome
-            if browser and _OS != "Windows":
-                subprocess.Popen([browser, f"--app={url}", "--window-size=1280,860"])
-            else:
-                import webbrowser
-                webbrowser.open(url)
-            self._log.append_log(f"SYS: Web 3D Orb opened — {url}")
-        except Exception as e:
-            self._log.append_log(f"SYS: Could not open Web 3D Orb: {e}")
+        """Show the 3D Orb inside the native HUD.
+
+        The standalone browser orb (/orb) was removed at the owner's request;
+        this method stays as the single entry point for voice/UI callers and
+        simply brings up the built-in HUD orb.
+        """
+        if getattr(self, "_hud_orb", None) is not None:
+            if self.hud.hud_style != "orb":
+                self._set_hud_style("orb")
+            self._hud_cam_stack.setCurrentIndex(0)
+            self._refresh_hud_orb_visibility()
+            self._raise_focus()
+            return
+        self._log.append_log("SYS: 3D Orb is built into the desktop HUD (deck core active).")
 
     def _raise_focus(self) -> None:
         """Bring the desktop HUD in front of every other app, even from LaunchAgent.

@@ -268,12 +268,20 @@ def edit_foundational(file_rel: str, content: str, reason: str = "",
     if new_text == before_text:
         return f"No change needed for {file_rel}."
 
-    # Write via safe self_build (backup + syntax check) — this will re-check
-    # mac_auth internally for foundational files.
+    # Write via safe self_build (backup + syntax check) — pass the owner token
+    # through so the second gate in write_source can verify it as well.
     try:
-        result = self_build.write_source(file_rel, new_text, reason=reason or f"foundational edit: {file_rel}")
+        result = self_build.write_source(
+            file_rel, new_text,
+            reason=reason or f"foundational edit: {file_rel}",
+            owner_token=owner_token,
+        )
     except Exception as exc:
         return f"Write refused/failed: {exc}"
+    if isinstance(result, str) and result.startswith((
+            "Refused", "Owner authorization required",
+            "macOS administrator consent required")):
+        return result
 
     # Test-gate: run the test suite
     import subprocess, sys
@@ -297,7 +305,11 @@ def edit_foundational(file_rel: str, content: str, reason: str = "",
 
     if not tests_ok:
         try:
-            self_build.write_source(file_rel, before_text, reason=f"rollback: foundational edit broke tests")
+            self_build.write_source(
+                file_rel, before_text,
+                reason="rollback: foundational edit broke tests",
+                owner_token=owner_token,
+            )
             entry["rolled_back"] = True
         except Exception as exc:
             entry["rollback_error"] = str(exc)

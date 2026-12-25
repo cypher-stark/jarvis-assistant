@@ -1,6 +1,7 @@
 """gui/orb_window.py — native always-on-top 3D Orb HUD for the desktop.
 
-The browser orb at /orb is the full WebGL experience; this is its desktop
+The standalone browser orb at /orb was removed; the 3D orb lives inside the
+native desktop HUD (/orb-hud is embedded by the Qt HUD). This is its desktop
 companion, living in the same Qt process as the main HUD. It needs no browser,
 no passcode and no extra dependency: the sphere is real 3-D geometry projected
 with numpy and painted with QPainter, so it re-themes, stays frameless and
@@ -477,8 +478,8 @@ class FloatingOrbWindow(QWidget):
         self._net.post(req, json.dumps(payload).encode("utf-8"))
 
     def _open_web(self):
-        import webbrowser
-        webbrowser.open(self._base_url + "/orb")
+        # Standalone browser orb removed; the orb is native to the desktop HUD.
+        self._post("/api/hud-action", {"action": "focus"})
 
     def _reset_view(self):
         self.canvas.reset_view()

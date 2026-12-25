@@ -79,9 +79,8 @@ UPLOADS_DIR = _make_uploads_dir()
 
 def _get_gemini_key() -> str | None:
     try:
-        import json as _json
-        with open(BASE_DIR / "config" / "api_keys.json", "r", encoding="utf-8") as f:
-            return _json.load(f).get("gemini_api_key")
+        from memory.config_manager import get_gemini_key
+        return get_gemini_key()
     except Exception:
         return None
 
@@ -1038,12 +1037,17 @@ class DashboardServer:
             for this to be meaningful; when no owner lock is configured,
             privileged endpoints stay open.
             """
+            client = getattr(req, "client", None)
             tok = self._effective_token(
-                getattr(req, "client", None),
+                client,
                 req.headers.get("authorization", "").removeprefix("Bearer ").strip(),
             )
             if not _valid(tok):
                 return False
+            # Loopback desktop (local HUD/orb) is already trusted; the owner
+            # token gate applies to remote clients when owner lock is enabled.
+            if _local_access_allowed(client):
+                return True
             path = str(req.url.path)
             token = owner_token or req.headers.get("x-owner-token") or ""
             return dashboard_allowed(path, token or None)
@@ -1140,15 +1144,54 @@ Connecting to JARVIS locally…
 
         @app.get("/orb", response_class=HTMLResponse)
         async def orb_page():
+            # The standalone browser orb was removed at the owner's request.
+            # The 3D orb is embedded in the native desktop HUD via /orb-hud.
             return JSONResponse({"error": "Orb endpoint disabled — JARVIS runs desktop-native only"}, status_code=404)
 
         @app.get("/orb-hud", response_class=HTMLResponse)
         async def orb_hud_page(req: Request):
-            return JSONResponse({"error": "Orb-hud endpoint disabled — JARVIS runs desktop-native only"}, status_code=404)
+            """Transparent original ULTRON Orb embedded inside the native Qt HUD."""
+            if not _local_access_allowed(getattr(req, "client", None)):
+                return JSONResponse({"error": "Local desktop access only"}, status_code=403)
+            html = self._orb_hud_html
+            s = self.local_session()
+            boot = (f"<script>sessionStorage.setItem('jarvis_token',{s['token']!r});"
+                    f"sessionStorage.setItem('jarvis_key',{s['key']!r});</script>")
+            html = html.replace("<head>", "<head>" + boot, 1)
+            resp = HTMLResponse(html)
+            resp.headers["Content-Security-Policy"] = (
+                "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+                "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; "
+                "img-src 'self' data: blob:; media-src 'self' blob:; "
+                "connect-src 'self' ws: wss: blob: data:; "
+                "frame-ancestors 'self'; base-uri 'none'"
+            )
+            return resp
 
         @app.get("/orb/{asset_path:path}")
-        async def orb_asset(asset_path: str):
-            return JSONResponse({"error": "Orb assets disabled — JARVIS runs desktop-native only"}, status_code=404)
+        async def orb_asset(asset_path: str, req: Request):
+            if not _local_access_allowed(getattr(req, "client", None)):
+                return JSONResponse({"error": "Local desktop access only"}, status_code=403)
+            orb_root = (Path(__file__).resolve().parent / "static" / "orb").resolve()
+            target = (orb_root / asset_path).resolve()
+            if not target.is_relative_to(orb_root) or not target.is_file():
+                return JSONResponse({"error": "Not found"}, status_code=404)
+            mime_map = {
+                ".js": "application/javascript; charset=utf-8",
+                ".mjs": "application/javascript; charset=utf-8",
+                ".wasm": "application/wasm",
+                ".task": "application/octet-stream",
+                ".json": "application/json",
+                ".css": "text/css; charset=utf-8",
+            }
+            return FileResponse(
+                target,
+                media_type=mime_map.get(target.suffix.lower(), "application/octet-stream"),
+                headers={
+                    "X-Content-Type-Options": "nosniff",
+                    "Cache-Control": "public, max-age=86400",
+                },
+            )
 
         # ── Unified JARVIS Desktop (JARVIS-dark + original Sagar Ultron Orb) ──
         @app.get("/desktop", response_class=HTMLResponse)

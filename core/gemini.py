@@ -382,10 +382,15 @@ def api_key(refresh: bool = False) -> str:
         if _cached_key is not None and not refresh:
             return _cached_key
         try:
-            data = json.loads(_KEY_FILE.read_text(encoding="utf-8"))
-            new_key = str(data.get("gemini_api_key") or "")
+            # Go through config_manager so an encrypted key at rest is revealed.
+            from memory.config_manager import get_gemini_key
+            new_key = str(get_gemini_key() or "")
         except Exception:
-            new_key = ""
+            try:
+                data = json.loads(_KEY_FILE.read_text(encoding="utf-8"))
+                new_key = str(data.get("gemini_api_key") or "")
+            except Exception:
+                new_key = ""
         if _cached_key is not None and new_key != _cached_key:
             # What a model answered to the old key says nothing about the new one.
             with _cool_lock:
