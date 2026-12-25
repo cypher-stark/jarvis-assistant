@@ -68,6 +68,7 @@ A real-time voice AI that hears, speaks, sees, and controls your computer. Built
 | **Send message** | WhatsApp, Telegram, and more by voice |
 | **Desktop control** | Taskbar, window management, desktop operations |
 | **Remote dashboard** | Control from your phone via QR code pairing |
+| **Personal server + native Android app** | No-pairing FastAPI backend and a 100% native Kotlin/Jetpack Compose client (Retrofit + OkHttp, SpeechRecognizer/TTS, optional Firebase Firestore sync) |
 | **Auto-start on boot** | Registry / LaunchAgent / .desktop |
 | **Clipboard intelligence** | Copy → floating panel: Translate / Summarise / Explain / Fix |
 | **It says what it checked** | `done` / `unverified` / `failed` / `ask` / `started` — never speaks an unconfirmed success |
@@ -100,6 +101,28 @@ pip install -r requirements.txt
 
 ---
 
+## 📱 Personal Server & Native Android App
+
+Your own backend + a native Android client — **no QR pairing, no token by default, no Gemini key inside the APK**.
+
+```bash
+# 1. Start the personal server on your Mac (Tailscale IP if available, else 127.0.0.1)
+./start-personal-server.command
+
+# 2. Point JARVIS's continuum_ask plugin at the same server
+CONTINUUM_URL=http://127.0.0.1:8765 ./start-jarvis.command
+# or launch both together:
+JARVIS_PERSONAL_SERVER=1 ./start-jarvis.command
+
+# 3. Open android/ in Android Studio and press ▶ Run
+#    In the app's ⚙ settings set Server URL = http://<Mac-Tailscale-or-LAN-IP>:8765
+```
+
+- API contract: `POST /api/assistant/quick` with `{"prompt", "deviceLabel", "thinkingLevel"}` → `{"reply"}`.
+- Direct server history (`~/.jarvis/personal_server_history.json`) already syncs Mac JARVIS ↔ Android.
+- Optional Google AI Studio step 3: drop `android/app/google-services.json` into `android/app/` to activate Google Sign-In + Firestore real-time sync, and set `GOOGLE_SERVICE_ACCOUNT_JSON` + `FIRESTORE_UID` on the server for `users/{uid}/messages` sync.
+- Details: `personal_server/README.md` and `android/README.md`.
+
 ## 📁 Project Structure
 
 ```
@@ -113,9 +136,13 @@ jarvis-assistant/
 ├── skills/              # Desktop skill cards
 ├── core/                # Gemini bridge, tasks, plugins, wake word, etc.
 ├── dashboard/           # Web dashboard server + static assets
+├── personal_server/     # No-pairing FastAPI backend + Android web client + optional Firestore sync
+├── android/             # Native Kotlin + Jetpack Compose Android app (Retrofit/OkHttp, mic/TTS)
 ├── memory/              # Local memory, facts, routines, tasks
 ├── config/              # API keys, certs (gitignored — never committed)
 ├── tests/               # Test suite
+├── start-jarvis.command          # Desktop launcher (JARVIS_PERSONAL_SERVER=1 starts backend too)
+├── start-personal-server.command # Standalone personal server launcher
 ├── readme.md            # This file
 └── AGENTS.md            # Rules for coding agents working on JARVIS
 ```

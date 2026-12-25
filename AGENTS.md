@@ -133,6 +133,25 @@ a small built-in fallback — instead of crashing.
   `core/self_build.py` enforces path and secret guard rails for every CLI,
   file and skill write performed by JARVIS itself.
 
+## Personal server & native Android app
+
+- `personal_server/server.py` is the **no-pairing** FastAPI backend: `POST /api/assistant/quick`
+  takes `{"prompt", "deviceLabel", "thinkingLevel"}` and returns `{"reply"}`.
+  It calls `core.gemini` (never a direct model client) and keeps chat history at
+  `~/.jarvis/personal_server_history.json` (outside the repo).
+- `plugins/continuum_ask.py` talks to whichever `CONTINUUM_URL` is set. Set
+  `CONTINUUM_URL=http://127.0.0.1:8765` (or launch with
+  `JARVIS_PERSONAL_SERVER=1 ./start-jarvis.command`) to bridge desktop JARVIS
+  to the same backend the Android app uses.
+- `android/` is a standalone native Kotlin + Jetpack Compose project (Retrofit +
+  OkHttp, `SpeechRecognizer`, `TextToSpeech`). It holds **no API keys**.
+  `android/app/src/firebase/java/` is included only when
+  `android/app/google-services.json` is present (gitignored); otherwise
+  `src/noFirebase/java/` provides no-op `FirestoreSync` stubs.
+- `personal_server/firestore_sync.py` is the optional Mac-side mirror of
+  `FirestoreSync.kt`, using only `requests` + `cryptography` via Firestore REST.
+  Keep the `users/{uid}/messages` document layout identical on both sides.
+
 ## General
 
 - Never send a child process's output to `DEVNULL` without logging it, and
