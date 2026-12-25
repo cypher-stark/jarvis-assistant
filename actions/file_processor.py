@@ -21,12 +21,15 @@ import re
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from datetime import datetime
 
 # Model choice, timeout and fallback ladder all live in core/gemini.py.
 from core import gemini
+from core.security_guard import is_sensitive_path, safe_extract_archive
+from core.self_build import _clean_env
 
 def _get_api_key() -> str:
     try:
@@ -465,10 +468,13 @@ def _process_code(path: Path, action: str, params: dict, speak=None) -> str:
     ext     = path.suffix.lstrip(".")
 
     if action == "run":
+        if is_sensitive_path(path):
+            return "Access refused: cannot execute protected or sensitive files."
         if ext == "py":
             try:
                 result = subprocess.run(
-                    ["python", str(path)],
+                    [sys.executable, str(path)],
+                    env=_clean_env(),
                     capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30
                 )
                 out = result.stdout or result.stderr
@@ -686,7 +692,8 @@ def _process_video(path: Path, action: str, params: dict, speak=None) -> str:
     if action == "transcribe":
         if not _ffmpeg_available():
             return "ffmpeg not found. Needed for video transcription."
-        tmp_audio = Path(tempfile.mktemp(suffix=".mp3"))
+        with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tf:
+            tmp_audio = Path(tf.name)
         try:
             subprocess.run(
                 ["ffmpeg", "-i", str(path), "-q:a", "0", "-map", "a",
@@ -740,10 +747,11 @@ def _process_archive(path: Path, action: str, params: dict, speak=None) -> str:
 
     if action == "extract":
         dest = Path(params.get("destination", str(path.parent / path.stem)))
-        dest.mkdir(parents=True, exist_ok=True)
+        if is_sensitive_path(dest):
+            return f"Extract refused: sensitive destination '{dest}'."
         try:
-            shutil.unpack_archive(path, dest)
-            return f"Extracted to: {dest}"
+            count = safe_extract_archive(path, dest)
+            return f"Extracted {count} file(s) safely to: {dest}"
         except Exception as e:
             return f"Extract failed: {e}"
 
@@ -792,6 +800,8 @@ def file_processor(parameters: dict, player=None, speak=None) -> str:
         return "No file path provided."
 
     path = Path(file_path_str)
+    if is_sensitive_path(path):
+        return f"Access denied: protected sensitive path ({path.name})."
     if not path.exists():
         return f"File not found: {file_path_str}"
     if not path.is_file():

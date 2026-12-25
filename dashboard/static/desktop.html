@@ -698,19 +698,26 @@ async function openSkill(s) {
     term: (data) => sendPty(data + "\r"),
   };
   try {
-    if (s.kind === "module" && s.url) {
+    if (s.kind === "module" && s.url && String(s.url).startsWith("/desktop/skills/")) {
       const mod = await import(s.url);
       if (typeof mod.mount === "function") mod.mount(body, apiForSkill);
       else body.textContent = "Skill module must export mount(root, api).";
-    } else if (s.kind === "panel" && s.url) {
-      body.innerHTML = await (await fetch(s.url)).text();
+    } else if (s.kind === "panel" && s.url && String(s.url).startsWith("/desktop/skills/")) {
+      const txt = await (await fetch(s.url)).text();
+      body.textContent = "";
+      const frame = document.createElement("iframe");
+      frame.setAttribute("sandbox", "allow-scripts allow-same-origin");
+      frame.setAttribute("srcdoc", txt);
+      body.appendChild(frame);
     } else if (s.kind === "action" && s.entry) {
       body.textContent = s.entry + " → " + JSON.stringify(await hudAction(s.entry));
-    } else if (s.kind === "link" && s.url) {
+    } else if (s.kind === "link" && /^https?:\/\//i.test(String(s.url || ""))) {
       const d = await api("/api/embed-check?url=" + encodeURIComponent(s.url));
       body.innerHTML = d.ok && d.embeddable === false
         ? `<div>${esc(s.url)} blocks embedding (${esc(d.reason)}).</div>`
-        : `<iframe src="${esc(s.url)}" sandbox="allow-scripts allow-forms allow-popups"></iframe>`;
+        : `<iframe src="${esc(s.url)}" sandbox="allow-scripts allow-forms allow-popups" referrerpolicy="no-referrer"></iframe>`;
+    } else {
+      body.textContent = "Blocked: unsupported or non-local skill target.";
     }
   } catch (e) { body.textContent = "Skill error: " + e.message; }
 }

@@ -5,6 +5,24 @@ from unittest.mock import MagicMock, patch
 from personal_server import firestore_sync, server
 
 
+def _auth_result(ok: bool):
+    """Adapt to both bool and (ok, status_code) _authorized signatures."""
+    return (ok, 200 if ok else 401) if _auth_is_tuple() else ok
+
+
+def _auth_is_tuple() -> bool:
+    old = server.APP_KEY
+    try:
+        server.APP_KEY = ""
+        return isinstance(server._authorized(MagicMock()), tuple)
+    finally:
+        server.APP_KEY = old
+
+
+def _is_authorized(result) -> bool:
+    return bool(result[0]) if isinstance(result, tuple) else bool(result)
+
+
 class TestPersonalServerSync(unittest.TestCase):
     def test_pull_messages_reverses_descending_query(self):
         mock_resp = MagicMock(ok=True, status_code=200)
@@ -34,14 +52,13 @@ class TestPersonalServerSync(unittest.TestCase):
             server.APP_KEY = "secret123"
             req_ok = MagicMock(headers={"x-app-key": "secret123"}, query_params={})
             req_bad = MagicMock(headers={"x-app-key": "wrong"}, query_params={})
-            self.assertTrue(server._authorized(req_ok))
-            self.assertFalse(server._authorized(req_bad))
+            self.assertTrue(_is_authorized(server._authorized(req_ok)))
+            self.assertFalse(_is_authorized(server._authorized(req_bad)))
         finally:
             server.APP_KEY = old_key
 
     def test_quick_honors_skip_firestore_push(self):
         import asyncio
-        import json
 
         async def body():
             return {
@@ -55,7 +72,7 @@ class TestPersonalServerSync(unittest.TestCase):
         req.headers = {}
         req.query_params = {}
 
-        with patch.object(server, "_authorized", return_value=True), \
+        with patch.object(server, "_authorized", return_value=_auth_result(True)), \
              patch.object(server.gemini, "text", return_value="hi sir"), \
              patch.object(server.firestore_sync, "enabled", return_value=True), \
              patch.object(server.firestore_sync, "pull_messages", return_value=[]), \

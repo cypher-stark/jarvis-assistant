@@ -129,7 +129,15 @@ def save_memory(memory: dict) -> None:
             json.dumps(memory, indent=2, ensure_ascii=False),
             encoding="utf-8",
         )
+        try:
+            os.chmod(tmp, 0o600)
+        except OSError:
+            pass
         os.replace(tmp, MEMORY_PATH)
+        try:
+            os.chmod(MEMORY_PATH, 0o600)
+        except OSError:
+            pass
     except Exception:
         tmp.unlink(missing_ok=True)
         raise
@@ -460,7 +468,15 @@ def save_session_summary(summary: str, language: str = "") -> None:
             json.dumps(memory, indent=2, ensure_ascii=False),
             encoding="utf-8",
         )
+        try:
+            os.chmod(tmp, 0o600)
+        except OSError:
+            pass
         os.replace(tmp, MEMORY_PATH)
+        try:
+            os.chmod(MEMORY_PATH, 0o600)
+        except OSError:
+            pass
     except Exception:
         tmp.unlink(missing_ok=True)
         raise

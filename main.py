@@ -3382,6 +3382,11 @@ class JarvisLive:
             log  = self.ui.write_log,
         )
         set_trim_notifier(self.ui.write_log)
+        try:
+            from memory.config_manager import protect_stored_secrets
+            protect_stored_secrets()
+        except Exception as e:
+            print(f"[Config] Secret protection check skipped: {e}")
 
         # Tell the device picker the exact rates the streams open at, from the
         # constants that actually open them — so it can never list a device that

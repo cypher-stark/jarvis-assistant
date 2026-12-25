@@ -26,6 +26,7 @@ from pathlib import Path
 
 from core.child_log import logged_output
 from core.file_lock import file_lock
+from core.security_guard import is_sensitive_path
 
 ROOT = Path(__file__).resolve().parent.parent
 LOG_PATH = Path(tempfile.gettempdir()) / "jarvis-start.log"
@@ -33,14 +34,39 @@ PORT = 8000
 MAX_OUTPUT = 14000
 _OS = platform.system()
 
-FORBIDDEN_NAMES = ("api_keys.json", ".env", "id_rsa", "id_ed25519")
+FORBIDDEN_NAMES = (
+    "api_keys.json",
+    ".env",
+    ".env.local",
+    ".env.production",
+    ".env.development",
+    "id_rsa",
+    "id_rsa.pub",
+    "id_ed25519",
+    "id_ed25519.pub",
+    "id_dsa",
+    "id_ecdsa",
+    "owner.key",
+    "admin.token",
+    "settings.key",
+    "owner_token.cache",
+    "google-services.json",
+    "personal_server_history.json",
+)
 FORBIDDEN_SUBSTRINGS = (
     "jarvis-workspace/mark-lviii",
     "jarvis-workspace\\mark-lviii",
     "/Users/malikv/STARK",
     "/Users/malikv/starrk-assistant",
     "config/api_keys.json",
+    "config\\api_keys.json",
     "api_keys.json",
+    "config/certs",
+    "config\\certs",
+    "config/whatsapp_web",
+    "config\\whatsapp_web",
+    "/.ssh/",
+    "\\.ssh\\",
 )
 
 # Foundational files that require owner authorization + OS admin consent
@@ -50,10 +76,23 @@ _FOUNDATIONAL_FILES = frozenset({
     "core/self_build.py",
     "core/self_improvement.py",
     "core/owner_auth.py",
+    "core/owner_lock.py",
     "core/mac_auth.py",
+    "core/secretstore.py",
+    "core/oskey.py",
+    "core/security_guard.py",
+    "core/confirm.py",
+    "core/cloud.py",
+    "core/pty_bridge.py",
+    "core/action_loader.py",
+    "core/plugin_loader.py",
+    "plugins/security_guard.py",
+    "memory/config_manager.py",
+    "personal_server/server.py",
     "dashboard/server.py",
     "gui/window.py",
     "ui.py",
+    ".github/workflows/ci.yml",
 })
 
 # Constrained capability mapping to prevent model injection
@@ -85,6 +124,10 @@ def _check_text(text: str) -> None:
         r"\bdd\s+if=",
         r"\bshutdown\b",
         r"\brm\s+-rf\s+/",
+        r"\bchmod\s+(?:-R\s+)?777\b",
+        r"\b(?:curl|wget)\b[^|;\n]*\|\s*(?:ba)?sh\b",
+        r"\bpowershell(?:\.exe)?\b[^\n]*-(?:e|en|enc|encodedcommand)\b",
+        r">\s*/dev/(?:sd|nvme|disk|mem|kmem)",
     )
     for pat in DANGEROUS_PATTERNS:
         if re.search(pat, low):
@@ -98,6 +141,8 @@ def safe_path(rel_or_abs: str, *, must_exist: bool = False, allow_root_write: bo
     target = (raw if raw.is_absolute() else ROOT / raw).resolve()
     if FORBIDDEN_NAMES and target.name.lower() in FORBIDDEN_NAMES:
         raise SafetyError(f"Blocked: protected file name '{target.name}'.")
+    if is_sensitive_path(target):
+        raise SafetyError(f"Blocked: protected sensitive file '{target.name}'.")
     for bad in FORBIDDEN_SUBSTRINGS:
         if bad.lower() in str(target).lower():
             raise SafetyError(f"Blocked: protected path '{bad}'.")
@@ -115,7 +160,10 @@ def _clean_env() -> dict[str, str]:
     env["JARVIS_SELF_BUILD"] = "1"
     for k in list(env):
         up = k.upper()
-        if up.endswith(("_API_KEY", "_TOKEN", "_SECRET", "_PASSWORD")):
+        if (
+            up.endswith(("_API_KEY", "_TOKEN", "_SECRET", "_PASSWORD", "_CREDENTIALS", "_KEY"))
+            or up in ("GOOGLE_APPLICATION_CREDENTIALS", "PERSONAL_SERVER_KEY", "DATABASE_URL")
+        ):
             env.pop(k, None)
     return env
 
@@ -215,11 +263,68 @@ def _run_python_builtin_tool(tool: str, args: list[str], workdir: Path) -> str |
             return f"ps failed: {exc}"
 
     if tool == "open" and _OS == "Windows":
-        target = non_flags[0] if non_flags else str(workdir)
+        if non_flags:
+            raw_t = non_flags[0].strip()
+            if raw_t.lower().startswith(("http://", "https://")):
+                os.startfile(raw_t)  # type: ignore[attr-defined]  # noqa: S606
+                return f"Opened {raw_t}"
+            target = str(safe_path(str(workdir / raw_t)))
+        else:
+            target = str(workdir)
         os.startfile(target)  # type: ignore[attr-defined]  # noqa: S606
         return f"Opened {target}"
 
     return None
+
+
+_SAFE_GIT_SUBCOMMANDS = frozenset({
+    "status", "log", "diff", "branch", "show", "rev-parse", "ls-files", "shortlog",
+})
+_BLOCKED_GIT_FLAGS = (
+    "-c", "--config", "--exec-path", "--upload-pack", "--receive-pack",
+    "--git-dir", "--work-tree", "--no-index", "--ext-diff", "--output",
+)
+
+
+def _validate_tool_args(tool: str, args: list[str], workdir: Path) -> list[str]:
+    """Validate path and flag arguments so native OS binaries cannot bypass safe_path."""
+    safe_args: list[str] = []
+    for arg in (args or []):
+        s = str(arg)
+        _check_text(s)
+        safe_args.append(s)
+
+    if tool == "git":
+        first_non_flag = next((a for a in safe_args if not a.startswith("-")), "")
+        if first_non_flag.lower() not in _SAFE_GIT_SUBCOMMANDS:
+            raise SafetyError(
+                f"Git subcommand '{first_non_flag or '(none)'}' refused; "
+                f"only read-only inspection is allowed ({', '.join(sorted(_SAFE_GIT_SUBCOMMANDS))})."
+            )
+        for a in safe_args:
+            low = a.lower()
+            for bad_flag in _BLOCKED_GIT_FLAGS:
+                if low == bad_flag or low.startswith(bad_flag + "="):
+                    raise SafetyError(f"Blocked unsafe git flag '{a}'.")
+        return safe_args
+
+    non_flags = [a for a in safe_args if not a.startswith("-")]
+    if tool in ("cat", "ls", "mkdir", "rm"):
+        for item in non_flags:
+            p = safe_path(str(workdir / item), must_exist=(tool == "cat"))
+            if tool == "rm" and p == ROOT:
+                raise SafetyError("Blocked: cannot remove project root.")
+    elif tool == "grep":
+        # Non-flag[0] is the regex pattern; remaining non-flags are paths.
+        for item in non_flags[1:]:
+            safe_path(str(workdir / item))
+    elif tool == "open":
+        for item in non_flags:
+            if item.lower().startswith(("http://", "https://")):
+                continue
+            safe_path(str(workdir / item))
+
+    return safe_args
 
 
 def run_cli_constrained(tool: str, args: list[str], *, timeout: float = 60.0, cwd: str | None = None) -> str:
@@ -228,13 +333,9 @@ def run_cli_constrained(tool: str, args: list[str], *, timeout: float = 60.0, cw
     if tool not in TOOL_MAP:
         raise SafetyError(f"Tool Refused: '{tool}' is not recognized.")
 
-    safe_args = []
-    for arg in (args or []):
-        _check_text(arg)
-        safe_args.append(arg)
-
     timeout = max(1.0, min(300.0, float(timeout or 60.0)))
     workdir = safe_path(cwd) if cwd else ROOT
+    safe_args = _validate_tool_args(tool, args, workdir)
 
     exec_path = _resolve_tool(tool)
     if exec_path is None:
@@ -319,13 +420,6 @@ def write_source(path: str, content: str, *, reason: str = "",
 
     if rel in _FOUNDATIONAL_FILES:
         token = (owner_token or "").strip()
-        if not token and is_locked():
-            token_cache = Path.home() / ".jarvis" / "owner_token.cache"
-            if token_cache.is_file():
-                try:
-                    token = token_cache.read_text(encoding="utf-8").strip()
-                except Exception:
-                    token = ""
         try:
             require_admin_for_edit(rel, token or None)
         except PermissionError as exc:

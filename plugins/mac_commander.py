@@ -100,7 +100,7 @@ def _open_app(name: str) -> str:
 
 
 def _quit_app(name: str) -> str:
-    clean = name.strip().replace('"', '')
+    clean = name.strip().replace("\\", "").replace('"', "").replace("\n", "").replace("\r", "")
     if not clean:
         return "Tell me which app to quit."
     r = subprocess.run(
@@ -128,7 +128,7 @@ def _click_button_by_name(label: str) -> str:
     perms = check_permissions()
     if not perms["accessibility"]:
         return _ax_missing_msg()
-    clean = label.strip().replace('"', '')
+    clean = label.strip().replace("\\", "").replace('"', "").replace("\n", "").replace("\r", "")
     if not clean:
         return "Tell me the name of the button to click."
     script = (
@@ -171,9 +171,13 @@ def run(parameters: dict[str, Any], player=None, session_memory=None) -> str:
                 subprocess.run(["open", url], check=False)
                 reply = f"Searching the web for '{target}'."
         elif action == "open_url":
-            url = target if target.startswith(("http://", "https://")) else f"https://{target}"
-            subprocess.run(["open", url], check=False)
-            reply = f"Opened {url}."
+            low_t = target.lower().strip()
+            if not target or any(low_t.startswith(b) for b in ("javascript:", "vbscript:", "data:", "file:", "-")):
+                reply = "Refused unsafe URL."
+            else:
+                url = target if low_t.startswith(("http://", "https://")) else f"https://{target}"
+                subprocess.run(["open", "--", url], check=False)
+                reply = f"Opened {url}."
         elif action == "spotlight_search":
             if not check_permissions()["accessibility"]:
                 return _ax_missing_msg()

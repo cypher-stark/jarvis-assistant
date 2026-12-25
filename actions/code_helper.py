@@ -19,6 +19,19 @@ MAX_BUILD_ATTEMPTS = 3
 # fallback ladder. Writing a model name here is what left this file hanging
 # forever whenever that one alias was unwell.
 from core import gemini
+from core.security_guard import is_sensitive_path
+from core.self_build import _clean_env
+
+
+def _is_safe_code_path(path: Path) -> bool:
+    try:
+        resolved = path.expanduser().resolve()
+    except Exception:
+        return False
+    if is_sensitive_path(resolved):
+        return False
+    roots = (Path.home().resolve(), BASE_DIR.resolve())
+    return any(resolved == r or resolved.is_relative_to(r) for r in roots)
 
 
 def _get_api_key() -> str:
@@ -70,6 +83,8 @@ def _read_file(file_path: str) -> tuple[str, str]:
     if not file_path:
         return "", "No file path provided."
     p = Path(file_path)
+    if not _is_safe_code_path(p):
+        return "", f"Access denied: protected or outside-home path ({file_path})."
     if not p.exists():
         return "", f"File not found: {file_path}"
     try:
@@ -79,6 +94,8 @@ def _read_file(file_path: str) -> tuple[str, str]:
 
 
 def _save_file(path: Path, content: str) -> str:
+    if not _is_safe_code_path(path):
+        return f"Access denied: cannot write protected or outside-home path ({path})."
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
@@ -212,6 +229,8 @@ Fixed code:"""
 
 
 def _run_file(path: Path, args: list, timeout: int) -> str:
+    if not _is_safe_code_path(path):
+        return f"Access denied: cannot execute protected or outside-home path ({path})."
     interpreters = {
         ".py":  [sys.executable],
         ".js":  ["node"],
@@ -228,6 +247,7 @@ def _run_file(path: Path, args: list, timeout: int) -> str:
     try:
         result = subprocess.run(
             interp + [str(path)] + (args or []),
+            env=_clean_env(),
             capture_output=True, text=True,
             encoding="utf-8", errors="replace",
             timeout=timeout, cwd=str(path.parent)

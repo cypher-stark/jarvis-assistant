@@ -14,14 +14,17 @@ Install deps:  pip install fastapi "uvicorn[standard]" cryptography
 import asyncio
 import base64
 import hashlib
+import json
 import os
 import re
 import secrets
+import shlex
 import socket
 import string
 import threading
 import time
 from pathlib import Path
+from urllib.parse import urlparse
 
 from core.owner_auth import dashboard_allowed, audit
 
@@ -352,11 +355,13 @@ def _ensure_network_access(*ports: int) -> None:
         # Remove the blocks FIRST. Adding an allow rule beside a block rule
         # changes nothing at all — Windows resolves the conflict in the block's
         # favour — so this is the line that actually fixes the connection.
-        for rule_name in blocked:
-            bat_lines.append(
-                f'netsh advfirewall firewall delete rule '
-                f'name="{rule_name}" dir=in'
-            )
+        for rule_name, _prog in blocked:
+            safe_rule = re.sub(r'[&|<>^%"\r\n]', '', str(rule_name)).strip()
+            if safe_rule:
+                bat_lines.append(
+                    f'netsh advfirewall firewall delete rule '
+                    f'name="{safe_rule}" dir=in'
+                )
 
         if need_prog or blocked:
             # One allow rule per interpreter. `add rule` with an existing name
@@ -394,7 +399,7 @@ def _ensure_network_access(*ports: int) -> None:
         # ── Try running directly (succeeds when already admin) ────────────────
         try:
             r = subprocess.run(
-                [bat_path], capture_output=True, timeout=8, shell=True
+                ["cmd.exe", "/c", bat_path], capture_output=True, timeout=8
             )
             if r.returncode == 0:
                 print(f"[Dashboard] Firewall configured for {', '.join(str(pt) for pt in ports)}.")
@@ -483,10 +488,11 @@ def _ensure_network_access(*ports: int) -> None:
                 return  # already allowed
 
             print("[Dashboard] One-time network setup — enter your password in the macOS dialog.")
+            shell_cmd = f"{shlex.quote(fw_ctl)} --add {shlex.quote(py)} && {shlex.quote(fw_ctl)} --unblockapp {shlex.quote(py)}"
+            as_escaped = shell_cmd.replace("\\", "\\\\").replace('"', '\\"')
             subprocess.run(
                 ["osascript", "-e",
-                 f'do shell script "{fw_ctl} --add {py} && {fw_ctl} --unblockapp {py}"'
-                 f' with administrator privileges'],
+                 f'do shell script "{as_escaped}" with administrator privileges'],
                 timeout=60,
             )
         except Exception:
@@ -504,41 +510,42 @@ def _ensure_network_access(*ports: int) -> None:
                 pass
         return False
 
-    try:  # ufw
-        r = subprocess.run(["ufw", "status"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5)
-        if "active" in r.stdout.lower():
-            if _privileged(["ufw", "allow", f"{port}/tcp"]):
-                print(f"[Dashboard] ufw: port {port} allowed.")
-            else:
-                print(f"[Dashboard] Run manually:  sudo ufw allow {port}/tcp")
-            return
-    except FileNotFoundError:
-        pass
+    for port in (ports or (PORT,)):
+        try:  # ufw
+            r = subprocess.run(["ufw", "status"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5)
+            if "active" in r.stdout.lower():
+                if _privileged(["ufw", "allow", f"{port}/tcp"]):
+                    print(f"[Dashboard] ufw: port {port} allowed.")
+                else:
+                    print(f"[Dashboard] Run manually:  sudo ufw allow {port}/tcp")
+                continue
+        except FileNotFoundError:
+            pass
 
-    try:  # firewalld
-        r = subprocess.run(
-            ["firewall-cmd", "--state"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5,
-        )
-        if "running" in r.stdout.lower():
-            ok = (_privileged(["firewall-cmd", "--add-port", f"{port}/tcp", "--permanent"])
-                  and _privileged(["firewall-cmd", "--reload"]))
-            if ok:
-                print(f"[Dashboard] firewalld: port {port} allowed.")
-            else:
-                print(f"[Dashboard] Run manually:  sudo firewall-cmd --add-port={port}/tcp --permanent && sudo firewall-cmd --reload")
-            return
-    except FileNotFoundError:
-        pass
+        try:  # firewalld
+            r = subprocess.run(
+                ["firewall-cmd", "--state"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5,
+            )
+            if "running" in r.stdout.lower():
+                ok = (_privileged(["firewall-cmd", "--add-port", f"{port}/tcp", "--permanent"])
+                      and _privileged(["firewall-cmd", "--reload"]))
+                if ok:
+                    print(f"[Dashboard] firewalld: port {port} allowed.")
+                else:
+                    print(f"[Dashboard] Run manually:  sudo firewall-cmd --add-port={port}/tcp --permanent && sudo firewall-cmd --reload")
+                continue
+        except FileNotFoundError:
+            pass
 
-    try:  # iptables (not persistent but works until reboot)
-        r = subprocess.run(["iptables", "-L", "INPUT", "-n"], capture_output=True, timeout=5)
-        if r.returncode == 0:
-            if _privileged(["iptables", "-A", "INPUT", "-p", "tcp", "--dport", str(port), "-j", "ACCEPT"]):
-                print(f"[Dashboard] iptables: port {port} opened.")
-            else:
-                print(f"[Dashboard] Run manually:  sudo iptables -A INPUT -p tcp --dport {port} -j ACCEPT")
-    except FileNotFoundError:
-        pass  # no iptables means firewall is probably off — nothing to do
+        try:  # iptables (not persistent but works until reboot)
+            r = subprocess.run(["iptables", "-L", "INPUT", "-n"], capture_output=True, timeout=5)
+            if r.returncode == 0:
+                if _privileged(["iptables", "-A", "INPUT", "-p", "tcp", "--dport", str(port), "-j", "ACCEPT"]):
+                    print(f"[Dashboard] iptables: port {port} opened.")
+                else:
+                    print(f"[Dashboard] Run manually:  sudo iptables -A INPUT -p tcp --dport {port} -j ACCEPT")
+        except FileNotFoundError:
+            pass  # no iptables means firewall is probably off — nothing to do
 
 
 
@@ -990,16 +997,65 @@ class DashboardServer:
 
     # ── FastAPI app ───────────────────────────────────────────────────────
 
+    def _is_trusted_origin(self, headers) -> bool:
+        """Block cross-site CSRF & CSWSH from untrusted third-party browser pages."""
+        sfs = str(headers.get("sec-fetch-site") or "").strip().lower()
+        if sfs == "cross-site":
+            return False
+        origin = str(headers.get("origin") or "").strip()
+        if not origin:
+            return True
+        if origin.lower() == "null":
+            return False
+        parsed = urlparse(origin)
+        if parsed.scheme.lower() not in ("http", "https", "ws", "wss"):
+            return False
+        orig_host = (parsed.hostname or "").lower()
+        host_hdr = str(headers.get("host") or "").split(":")[0].strip("[]").lower()
+        allowed_hosts = {"127.0.0.1", "localhost", "::1", "testserver", self._ip.lower()}
+        if self._bind and self._bind not in ("0.0.0.0", "::"):
+            allowed_hosts.add(self._bind.lower())
+        if host_hdr:
+            allowed_hosts.add(host_hdr)
+        return orig_host in allowed_hosts
+
+    @staticmethod
+    async def _json_body(req: Request) -> dict | None:
+        try:
+            body = await req.json()
+            return body if isinstance(body, dict) else {}
+        except Exception:
+            return None
+
+    def _prune_sessions(self) -> None:
+        now = time.time()
+        expired = [t for t, ts in self._tokens.items() if now - ts > _TOKEN_TTL_SECONDS]
+        for t in expired:
+            self._tokens.pop(t, None)
+            self._token_keys.pop(t, None)
+        if len(self._device_sessions) > 64:
+            oldest = sorted(self._device_sessions.items(), key=lambda kv: kv[1].get("last_used", 0))[:-64]
+            for k, _ in oldest:
+                self._device_sessions.pop(k, None)
+
     def _build_app(self) -> "FastAPI":
         app = FastAPI(docs_url=None, redoc_url=None)
 
         @app.middleware("http")
         async def _security_headers(request: Request, call_next):
+            path = request.url.path
+            if (
+                request.method not in ("GET", "HEAD", "OPTIONS")
+                or path.startswith("/api/")
+                or path.startswith("/uploads/")
+            ):
+                if not self._is_trusted_origin(request.headers):
+                    return JSONResponse({"error": "Cross-origin request blocked"}, status_code=403)
             response = await call_next(request)
             response.headers.setdefault("X-Content-Type-Options", "nosniff")
             response.headers.setdefault("X-Frame-Options", "DENY")
             response.headers.setdefault("Referrer-Policy", "no-referrer")
-            if request.url.path.startswith("/api/"):
+            if path.startswith("/api/"):
                 response.headers.setdefault("Cache-Control", "no-store")
             return response
 
@@ -1064,8 +1120,8 @@ class DashboardServer:
 <body style="background:#070402;color:#ffaa30;font-family:monospace;padding:24px">
 Connecting to JARVIS locally…
 <script>
-  sessionStorage.setItem('jarvis_token', {s['token']!r});
-  sessionStorage.setItem('jarvis_key', {s['key']!r});
+  sessionStorage.setItem('jarvis_token', {json.dumps(s['token'])});
+  sessionStorage.setItem('jarvis_key', {json.dumps(s['key'])});
   location.replace('/');
 </script></body></html>""")
             return HTMLResponse(self._login_html)
@@ -1137,8 +1193,8 @@ Connecting to JARVIS locally…
                     .replace("__PORT__", str(PORT)))
             if _local_access_allowed(getattr(req, "client", None)):
                 s = self.local_session()
-                boot = (f"<script>sessionStorage.setItem('jarvis_token',{s['token']!r});"
-                        f"sessionStorage.setItem('jarvis_key',{s['key']!r});</script>")
+                boot = (f"<script>sessionStorage.setItem('jarvis_token',{json.dumps(s['token'])});"
+                        f"sessionStorage.setItem('jarvis_key',{json.dumps(s['key'])});</script>")
                 html = html.replace("<head>", "<head>" + boot, 1)
             return HTMLResponse(html)
 
@@ -1155,8 +1211,8 @@ Connecting to JARVIS locally…
                 return JSONResponse({"error": "Local desktop access only"}, status_code=403)
             html = self._orb_hud_html
             s = self.local_session()
-            boot = (f"<script>sessionStorage.setItem('jarvis_token',{s['token']!r});"
-                    f"sessionStorage.setItem('jarvis_key',{s['key']!r});</script>")
+            boot = (f"<script>sessionStorage.setItem('jarvis_token',{json.dumps(s['token'])});"
+                    f"sessionStorage.setItem('jarvis_key',{json.dumps(s['key'])});</script>")
             html = html.replace("<head>", "<head>" + boot, 1)
             resp = HTMLResponse(html)
             resp.headers["Content-Security-Policy"] = (
@@ -1263,7 +1319,9 @@ Connecting to JARVIS locally…
         async def desktop_cli(req: Request):
             if not _auth(req):
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
-            body = await req.json()
+            body = await self._json_body(req)
+            if body is None:
+                return JSONResponse({"error": "Bad request"}, status_code=400)
             tool = str(body.get("tool") or "").strip()
             args = body.get("args") or []
             owner_token = str(body.get("owner_token") or "").strip()
@@ -1410,7 +1468,9 @@ Connecting to JARVIS locally…
         async def pty_start(req: Request):
             if not _auth(req):
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
-            body = await req.json()
+            body = await self._json_body(req)
+            if body is None:
+                return JSONResponse({"error": "Bad request"}, status_code=400)
             owner_token = str(body.get("owner_token") or "").strip()
             if not _owner_auth(req, owner_token):
                 audit("/api/pty/start", "start", allowed=False)
@@ -1438,7 +1498,9 @@ Connecting to JARVIS locally…
         async def pty_input(req: Request):
             if not _auth(req):
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
-            body = await req.json()
+            body = await self._json_body(req)
+            if body is None:
+                return JSONResponse({"error": "Bad request"}, status_code=400)
             owner_token = str(body.get("owner_token") or "").strip()
             if not _owner_auth(req, owner_token):
                 audit("/api/pty/input", "input", allowed=False)
@@ -1466,7 +1528,9 @@ Connecting to JARVIS locally…
         async def pty_resize(req: Request):
             if not _auth(req):
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
-            body = await req.json()
+            body = await self._json_body(req)
+            if body is None:
+                return JSONResponse({"error": "Bad request"}, status_code=400)
             owner_token = str(body.get("owner_token") or "").strip()
             if not _owner_auth(req, owner_token):
                 audit("/api/pty/resize", "resize", allowed=False)
@@ -1479,7 +1543,9 @@ Connecting to JARVIS locally…
         async def pty_stop(req: Request):
             if not _auth(req):
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
-            body = await req.json()
+            body = await self._json_body(req)
+            if body is None:
+                return JSONResponse({"error": "Bad request"}, status_code=400)
             owner_token = str(body.get("owner_token") or "").strip()
             if not _owner_auth(req, owner_token):
                 audit("/api/pty/stop", "stop", allowed=False)
@@ -1502,7 +1568,9 @@ Connecting to JARVIS locally…
             """Ask opencode / any CLI a question and stream the answer to the feed."""
             if not _auth(req):
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
-            body = await req.json()
+            body = await self._json_body(req)
+            if body is None:
+                return JSONResponse({"error": "Bad request"}, status_code=400)
             prompt = str(body.get("prompt") or "").strip()
             target = str(body.get("target") or "opencode").strip().lower()
             owner_token = str(body.get("owner_token") or "").strip()
@@ -1528,7 +1596,9 @@ Connecting to JARVIS locally…
             """Let JARVIS / automation drive the desktop UI state and orb."""
             if not _auth(req):
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
-            body = await req.json()
+            body = await self._json_body(req)
+            if body is None:
+                return JSONResponse({"error": "Bad request"}, status_code=400)
             owner_token = str(body.get("owner_token") or "").strip()
             if not _owner_auth(req, owner_token):
                 audit("/api/desktop-event", f"kind={body.get('type')}", allowed=False)
@@ -1594,7 +1664,9 @@ Connecting to JARVIS locally…
         async def desktop_file_write(req: Request):
             if not _auth(req):
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
-            body = await req.json()
+            body = await self._json_body(req)
+            if body is None:
+                return JSONResponse({"error": "Bad request"}, status_code=400)
             owner_token = str(body.get("owner_token") or "").strip()
             if not _owner_auth(req, owner_token):
                 audit("/api/files/write", f"path={body.get('path')}", allowed=False)
@@ -1652,16 +1724,26 @@ Connecting to JARVIS locally…
                               f"{int(wait) + 1} seconds."},
                     status_code=429,
                 )
-            body    = await req.json()
+            body = await self._json_body(req)
+            if body is None:
+                return JSONResponse({"ok": False, "error": "Invalid JSON"}, status_code=400)
             entered = str(body.get("pin", "")).strip().upper()
             now     = time.time()
-            if entered in self._pending_keys and self._pending_keys[entered] > now:
+            matched_key = ""
+            for pending, exp in list(self._pending_keys.items()):
+                if exp <= now:
+                    self._pending_keys.pop(pending, None)
+                elif secrets.compare_digest(entered, pending):
+                    matched_key = pending
+                    break
+            if matched_key:
                 self._throttle.clear(who)
-                del self._pending_keys[entered]          # one-time use
+                del self._pending_keys[matched_key]          # one-time use
+                self._prune_sessions()
                 tok = secrets.token_urlsafe(32)
                 self._tokens[tok] = time.time()
-                self._token_keys[tok] = entered
-                self._aes_key(entered)                   # pre-derive & cache
+                self._token_keys[tok] = matched_key
+                self._aes_key(matched_key)                   # pre-derive & cache
                 if self._connect_callback:
                     self._connect_callback()
                 asyncio.create_task(self.broadcast(
@@ -1714,10 +1796,10 @@ Connecting to JARVIS locally…
 </style></head>
 <body>
 <script>
-  sessionStorage.setItem('jarvis_token','{tok}');
-  sessionStorage.setItem('jarvis_key','{key}');
-  localStorage.setItem('jarvis_device_token','{dev_tok}');
-  setTimeout(function(){{location.replace('/')}},400);
+  sessionStorage.setItem('jarvis_token', {json.dumps(tok)});
+  sessionStorage.setItem('jarvis_key', {json.dumps(key)});
+  localStorage.setItem('jarvis_device_token', {json.dumps(dev_tok)});
+  setTimeout(function(){{location.replace('/')}}, 400);
 </script>
 <p>Connecting to JARVIS…</p>
 </body></html>""")
@@ -1725,14 +1807,28 @@ Connecting to JARVIS locally…
         @app.post("/api/device-login")
         async def device_login_ep(req: Request):
             """Return a fresh auth token for a previously paired device token."""
-            try:
-                body = await req.json()
-            except Exception:
+            who = _who(req)
+            wait = self._throttle.blocked_for(who)
+            if wait > 0:
+                return JSONResponse(
+                    {"ok": False, "error": f"Too many attempts. Try again in {int(wait) + 1} seconds."},
+                    status_code=429,
+                )
+            body = await self._json_body(req)
+            if body is None:
                 return JSONResponse({"ok": False}, status_code=400)
             dev_tok = (body.get("device_token") or "").strip()
-            if not dev_tok or dev_tok not in self._device_sessions:
+            matched_dev = ""
+            if dev_tok:
+                for cand in list(self._device_sessions):
+                    if secrets.compare_digest(dev_tok, cand):
+                        matched_dev = cand
+                        break
+            if not matched_dev:
+                self._throttle.record_failure(who)
                 return JSONResponse({"ok": False}, status_code=401)
-            entry = self._device_sessions[dev_tok]
+            self._throttle.clear(who)
+            entry = self._device_sessions[matched_dev]
             now = time.time()
             # Device credentials expire: refuse a device remembered too long ago.
             if now - float(entry.get("issued_at", 0)) > _DEVICE_TTL_SECONDS:
@@ -1808,6 +1904,9 @@ Connecting to JARVIS locally…
 
         @app.websocket("/ws/phone-audio")
         async def phone_audio_ws(websocket: WebSocket, token: str = ""):
+            if not self._is_trusted_origin(websocket.headers):
+                await websocket.close(code=4003)
+                return
             # Token can be passed as query param (legacy) or in the
             # Sec-WebSocket-Protocol header (secure, never logged in URLs).
             tok = token or websocket.headers.get("sec-websocket-protocol", "").removeprefix("Bearer ").strip()
@@ -1959,6 +2058,9 @@ Connecting to JARVIS locally…
 
         @app.websocket("/ws")
         async def ws_ep(websocket: WebSocket, token: str = ""):
+            if not self._is_trusted_origin(websocket.headers):
+                await websocket.close(code=4003)
+                return
             # Token can be passed as query param (legacy) or in the
             # Sec-WebSocket-Protocol header (secure, never logged in URLs).
             tok = token or websocket.headers.get("sec-websocket-protocol", "").removeprefix("Bearer ").strip()

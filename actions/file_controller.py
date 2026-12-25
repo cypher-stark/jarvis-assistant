@@ -11,6 +11,7 @@ try:
 except ImportError:
     _SEND2TRASH = False
 
+from core.security_guard import is_sensitive_path
 from core.undo import push_undo
 
 _OS = platform.system()  # "Windows" | "Darwin" | "Linux"
@@ -96,9 +97,11 @@ _SAFE_ROOTS: list[Path] = [
 ]
 
 def _is_safe_path(target: Path) -> bool:
-    """Is the given path inside _SAFE_ROOTS? If not, reject the operation."""
+    """Is the given path inside _SAFE_ROOTS and not a secret/auth path?"""
     try:
         resolved = target.resolve()
+        if is_sensitive_path(resolved):
+            return False
         return any(
             resolved == root.resolve() or resolved.is_relative_to(root.resolve())
             for root in _SAFE_ROOTS
@@ -379,8 +382,12 @@ def rename_file(path: str, name: str = "", new_name: str = "") -> str:
             return f"Not found: {target.name}"
         if not new_name:
             return "No new name provided."
+        if "/" in new_name or "\\" in new_name or new_name in (".", "..") or Path(new_name).name != new_name:
+            return f"Invalid filename for rename: '{new_name}'"
 
         new_path = target.parent / new_name
+        if is_sensitive_path(new_path):
+            return f"Refused: '{new_name}' is a protected file name."
         if new_path.exists():
             return f"A file named '{new_name}' already exists here."
 
@@ -472,7 +479,7 @@ def _spotlight_find(name: str, extension: str, max_results: int) -> list[str]:
             if not line:
                 continue
             item = Path(line)
-            if not item.is_file():
+            if not item.is_file() or is_sensitive_path(item):
                 continue
             if ext and item.suffix.lower() != ext:
                 continue
@@ -521,7 +528,7 @@ def find_files(name: str = "", extension: str = "",
                 if dir_count > max_dirs:
                     break
                 continue
-            if not item.is_file():
+            if not item.is_file() or is_sensitive_path(item):
                 continue
             if extension and item.suffix.lower() != extension.lower():
                 continue

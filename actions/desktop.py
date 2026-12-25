@@ -10,6 +10,7 @@ from pathlib import Path
 from datetime import datetime
 
 from core import outcome
+from core.security_guard import validate_public_http_url
 from core.undo import push_undo
 
 # pyautogui is gone from this file along with the generated-code sandbox that
@@ -258,8 +259,9 @@ def _apply(path: Path) -> str:
             return ""
 
         if _OS == "Darwin":
+            safe_posix = str(path).replace("\\", "\\\\").replace('"', '\\"')
             script = ('tell application "System Events" to tell every desktop '
-                      f'to set picture to POSIX file "{path}"')
+                      f'to set picture to POSIX file "{safe_posix}"')
             result = subprocess.run(["osascript", "-e", script],
                                     capture_output=True, text=True,
                                     encoding="utf-8", errors="replace",
@@ -297,13 +299,14 @@ def _apply(path: Path) -> str:
             return ""
 
         if "kde" in env:
+            kde_url = json.dumps(f"file://{path}")
             script = f"""
 var allDesktops = desktops();
 for (var i = 0; i < allDesktops.length; i++) {{
     d = allDesktops[i];
     d.wallpaperPlugin = "org.kde.image";
     d.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
-    d.writeConfig("Image", "file://{path}");
+    d.writeConfig("Image", {kde_url});
 }}
 """
             for tool in ("qdbus", "qdbus6", "qdbus-qt6"):
@@ -514,10 +517,23 @@ def set_wallpaper_from_url(url: str) -> str:
         return outcome.failed("set_wallpaper", "that is not a web address",
                               url=address)
     try:
+        validate_public_http_url(address)
+    except ValueError as exc:
+        return outcome.failed("set_wallpaper", str(exc), url=address)
+
+    class _SafeRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            validate_public_http_url(newurl)
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+    try:
+        from core import tls
+        opener = urllib.request.build_opener(_SafeRedirect, tls.https_handler())
         request = urllib.request.Request(
             address, headers={"User-Agent": "Mozilla/5.0 (compatible; JARVIS)",
                               "Accept": "image/*,*/*"})
-        with urllib.request.urlopen(request, timeout=25) as response:
+        with opener.open(request, timeout=25) as response:
+            validate_public_http_url(response.geturl())
             content_type = response.headers.get("Content-Type", "")
             data = response.read(_MAX_DOWNLOAD + 1)
     except urllib.error.HTTPError as e:

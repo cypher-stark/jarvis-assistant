@@ -511,7 +511,15 @@ def _open_native(url: str, browser_name: Optional[str]) -> str:
     session restore) — exactly as if the user had opened it themselves.
     Works on all three of Windows / macOS / Linux.
     """
-    url = _normalize_url(url) if url and url.strip() else ""
+    # Refuse unsafe schemes and option-like arguments BEFORE normalization —
+    # otherwise "javascript:alert(1)" becomes "https://javascript:alert(1).com".
+    raw = (url or "").strip()
+    if raw.startswith("-"):
+        return outcome.failed("browser_control", "invalid URL starting with '-'", url=raw)
+    if any(raw.lower().startswith(bad) for bad in ("javascript:", "vbscript:", "data:")):
+        return outcome.failed("browser_control", "unsafe URL scheme refused", url=raw)
+
+    url = _normalize_url(raw) if raw else ""
     if url == "about:blank":
         url = ""
 
@@ -519,9 +527,12 @@ def _open_native(url: str, browser_name: Optional[str]) -> str:
     if url.lower().startswith("file://"):
         from urllib.parse import unquote, urlparse
         from urllib.request import url2pathname
+        from core.security_guard import is_sensitive_path
 
         parsed = urlparse(url)
         local_path = Path(url2pathname(unquote(parsed.path)))
+        if is_sensitive_path(local_path):
+            return outcome.failed("browser_control", "access to sensitive local file refused", url=url)
         if not local_path.exists():
             return outcome.failed(
                 "browser_control",

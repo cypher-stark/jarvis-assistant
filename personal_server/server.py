@@ -24,12 +24,15 @@ import hmac
 import ipaddress
 import json
 import os
+import re
+import secrets
 import shutil
 import subprocess
 import sys
 import threading
 import time
 from pathlib import Path
+from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -90,9 +93,13 @@ _LEVELS = {
     "high":    (gemini.SMART, 60_000, "Think carefully and give a thorough, well-structured answer."),
 }
 MAX_HISTORY = 16  # turns per device kept in memory and on disk
+MAX_DEVICES = 50
+MAX_PROMPT_CHARS = 32_000
 
 _lock = threading.Lock()
 _histories: dict[str, list[dict]] = {}
+_auth_fails: dict[str, list[float]] = {}
+_auth_lock = threading.Lock()
 
 
 def _load_history() -> None:
@@ -114,29 +121,99 @@ def _load_history() -> None:
 def _save_history() -> None:
     try:
         HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(HISTORY_FILE.parent, 0o700)
+        except OSError:
+            pass
         tmp = HISTORY_FILE.with_suffix(".tmp")
         tmp.write_text(json.dumps(_histories, ensure_ascii=False, indent=2), encoding="utf-8")
+        try:
+            os.chmod(tmp, 0o600)
+        except OSError:
+            pass
         tmp.replace(HISTORY_FILE)
+        try:
+            os.chmod(HISTORY_FILE, 0o600)
+        except OSError:
+            pass
     except Exception as exc:
         print(f"[Personal Server] Could not save history: {exc}")
 
 
 _load_history()
 
-app = FastAPI(title="JARVIS Personal Server", version="1.0")
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["*"],
-)
+_ALLOWED_ORIGINS = [
+    o.strip() for o in os.environ.get("PERSONAL_SERVER_ALLOWED_ORIGINS", "").split(",")
+    if o.strip()
+]
+
+app = FastAPI(title="JARVIS Personal Server", version="1.0", docs_url=None, redoc_url=None)
+if _ALLOWED_ORIGINS:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_ALLOWED_ORIGINS,
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Content-Type", "X-App-Key", "Authorization"],
+    )
 
 
-def _authorized(req: Request) -> bool:
+@app.middleware("http")
+async def _security_headers_and_origin(req: Request, call_next):
+    if req.url.path.startswith("/api/"):
+        sfs = str(req.headers.get("sec-fetch-site") or "").strip().lower()
+        origin = str(req.headers.get("origin") or "").strip()
+        if sfs == "cross-site":
+            return JSONResponse({"error": "Cross-origin request blocked"}, status_code=403)
+        if origin:
+            if origin.lower() == "null":
+                return JSONResponse({"error": "Cross-origin request blocked"}, status_code=403)
+            if origin not in _ALLOWED_ORIGINS:
+                orig_host = (urlparse(origin).hostname or "").lower()
+                req_host = str(req.headers.get("host") or "").split(":")[0].strip("[]").lower()
+                if orig_host not in {"127.0.0.1", "localhost", "::1", HOST.lower(), req_host}:
+                    return JSONResponse({"error": "Cross-origin request blocked"}, status_code=403)
+    resp = await call_next(req)
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    resp.headers.setdefault("Referrer-Policy", "no-referrer")
+    if req.url.path.startswith("/api/"):
+        resp.headers.setdefault("Cache-Control", "no-store")
+    return resp
+
+
+def _clean_device(raw: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9 _.\-]", "", str(raw or "")).strip()[:64]
+    return cleaned or "Android"
+
+
+def _blocked_for(who: str) -> float:
+    now = time.time()
+    with _auth_lock:
+        tries = [t for t in _auth_fails.get(who, []) if now - t < 300.0]
+        _auth_fails[who] = tries
+        if len(tries) < 6:
+            return 0.0
+        return max(0.0, 300.0 - (now - tries[-1]))
+
+
+def _authorized(req: Request) -> tuple[bool, int]:
     if not APP_KEY:
-        return True  # no pairing by default — personal Tailscale/loopback server
-    given = req.headers.get("x-app-key", "") or req.query_params.get("key", "")
-    return hmac.compare_digest(given, APP_KEY)
+        return True, 200  # no pairing by default — personal Tailscale/loopback server
+    who = getattr(getattr(req, "client", None), "host", "") or "unknown"
+    wait = _blocked_for(who)
+    if wait > 0:
+        return False, 429
+    given = (
+        req.headers.get("x-app-key", "")
+        or req.headers.get("authorization", "").removeprefix("Bearer ")
+    ).strip()
+    if given and secrets.compare_digest(given, APP_KEY):
+        with _auth_lock:
+            _auth_fails.pop(who, None)
+        return True, 200
+    with _auth_lock:
+        _auth_fails.setdefault(who, []).append(time.time())
+    return False, 401
 
 
 @app.get("/health")
@@ -156,23 +233,32 @@ async def health():
 @app.post("/api/assistant/quick")
 async def assistant_quick(req: Request):
     """Same contract as Continuum: {"prompt", "deviceLabel", "thinkingLevel"} -> {"reply"}."""
-    if not _authorized(req):
-        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    ok, code = _authorized(req)
+    if not ok:
+        msg = "Too many attempts" if code == 429 else "Unauthorized"
+        return JSONResponse({"error": msg}, status_code=code)
     try:
         body = await req.json()
     except Exception:
+        return JSONResponse({"error": "Invalid JSON body"}, status_code=400)
+    if not isinstance(body, dict):
         return JSONResponse({"error": "Invalid JSON body"}, status_code=400)
 
     prompt = str(body.get("prompt", "")).strip()
     if not prompt:
         return JSONResponse({"error": "Missing prompt"}, status_code=400)
+    if len(prompt) > MAX_PROMPT_CHARS:
+        return JSONResponse({"error": f"Prompt too long (max {MAX_PROMPT_CHARS} chars)"}, status_code=413)
 
-    device = str(body.get("deviceLabel", "Android")).strip()[:64] or "Android"
+    device = _clean_device(body.get("deviceLabel", "Android"))
     level = str(body.get("thinkingLevel", "minimal")).strip().lower()
     skip_fs = bool(body.get("skipFirestorePush", False))
     tier, timeout_ms, guidance = _LEVELS.get(level, _LEVELS["minimal"])
 
     with _lock:
+        if device not in _histories and len(_histories) >= MAX_DEVICES:
+            oldest = next(iter(_histories))
+            _histories.pop(oldest, None)
         turns = _histories.setdefault(device, [])
         history = list(turns)
 
@@ -222,21 +308,26 @@ async def assistant_quick(req: Request):
 
 @app.get("/api/history")
 async def get_history(req: Request, deviceLabel: str = "Android"):
-    if not _authorized(req):
-        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    ok, code = _authorized(req)
+    if not ok:
+        return JSONResponse({"error": "Too many attempts" if code == 429 else "Unauthorized"}, status_code=code)
+    clean_dev = _clean_device(deviceLabel)
     with _lock:
-        return {"deviceLabel": deviceLabel, "turns": _histories.get(deviceLabel, [])}
+        return {"deviceLabel": clean_dev, "turns": _histories.get(clean_dev, [])}
 
 
 @app.post("/api/reset")
 async def reset_history(req: Request):
-    if not _authorized(req):
-        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    ok, code = _authorized(req)
+    if not ok:
+        return JSONResponse({"error": "Too many attempts" if code == 429 else "Unauthorized"}, status_code=code)
     try:
         body = await req.json()
     except Exception:
         body = {}
-    device = str(body.get("deviceLabel", "")).strip()
+    if not isinstance(body, dict):
+        body = {}
+    device = _clean_device(body.get("deviceLabel", "")) if str(body.get("deviceLabel", "")).strip() else ""
     with _lock:
         if device:
             _histories.pop(device, None)
@@ -257,5 +348,7 @@ if __name__ == "__main__":
     print(f"  App URL : http://{HOST}:{PORT}")
     print(f"  API     : POST http://{HOST}:{PORT}/api/assistant/quick")
     print(f"  Auth    : {'X-App-Key required' if APP_KEY else 'off (personal network)'}")
+    if not APP_KEY and HOST not in ("127.0.0.1", "localhost", "::1") and not HOST.startswith("100."):
+        print("  [SECURITY WARNING] Listening on non-loopback/non-Tailscale host without PERSONAL_SERVER_KEY!")
     print("=" * 62)
     uvicorn.run(app, host=HOST, port=PORT, log_level="info")

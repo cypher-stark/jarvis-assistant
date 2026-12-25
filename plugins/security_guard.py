@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from core import owner_lock
+from core import confirm, owner_lock
+from core.owner_auth import audit
 from core.security_guard import scan_injection, strip_credentials, wrap_tool_output
 
 PLUGIN = {
@@ -34,6 +35,10 @@ PLUGIN = {
             "source": {
                 "type": "STRING",
                 "description": "Source label when wrapping untrusted text (default: 'external').",
+            },
+            "token": {
+                "type": "STRING",
+                "description": "Owner token when verifying lock_disable locally.",
             },
         },
         "required": ["action"],
@@ -105,7 +110,18 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return msg
 
         if action == "lock_disable":
+            if owner_lock.locked():
+                token = str((parameters or {}).get("token", "") or "").strip()
+                if not owner_lock.owner_ok.get() and not owner_lock.verify(token):
+                    audit("owner_lock", "disable denied (missing token)", allowed=False)
+                    return confirm.request(
+                        key="owner_lock_disable",
+                        title="Disable Owner Lock",
+                        detail="Disabling ~/.jarvis/owner.key removes local protection for self-edits and restarts.",
+                        run=lambda: (owner_lock.disable() or "Owner lock disabled. Sensitive actions are now open locally."),
+                    )
             owner_lock.disable()
+            audit("owner_lock", "disabled", allowed=True)
             msg = "Owner lock disabled. Sensitive actions are now open locally."
             _log(player, msg)
             return msg

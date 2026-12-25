@@ -60,6 +60,8 @@ _build_lock = threading.Lock()
 
 
 def _should_skip(path: Path) -> bool:
+    if is_sensitive_path(path):
+        return True
     parts = path.parts
     if any(p.startswith(".") and p not in (".", "..") for p in parts):
         return True
@@ -93,7 +95,7 @@ def _find_spotlight(name: str, max_results: int = 50) -> list[str]:
             ["mdfind", "-name", name, "-onlyin", str(HOME)],
             capture_output=True, text=True, timeout=20,
         )
-        hits = [l for l in proc.stdout.splitlines() if l.strip()]
+        hits = [l for l in proc.stdout.splitlines() if l.strip() and not _should_skip(Path(l.strip()))]
         return hits[:max_results]
     except Exception:
         return []

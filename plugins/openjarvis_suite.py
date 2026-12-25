@@ -14,6 +14,7 @@ import sqlite3
 import subprocess
 from pathlib import Path
 
+from core.security_guard import is_sensitive_path
 from core.security_guard import strip_credentials
 
 PLUGIN = {
@@ -125,6 +126,8 @@ def _sqlite_query(db_path: str, query: str) -> str:
     if not q or not q.lower().lstrip().startswith(("select", "pragma", "with", "explain")):
         return "Only read-only SELECT / PRAGMA / WITH / EXPLAIN queries are permitted."
     p = Path(db_path).expanduser().resolve()
+    if is_sensitive_path(p):
+        return f"Access refused: protected sensitive database ({p.name})."
     if not p.is_file():
         return f"SQLite DB not found: {p}"
     conn = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
@@ -143,6 +146,8 @@ def _sqlite_query(db_path: str, query: str) -> str:
 
 def _safe_read_file(file_path: str) -> str:
     p = Path(file_path).expanduser().resolve()
+    if is_sensitive_path(p):
+        return f"Access refused: protected sensitive file ({p.name})."
     if not p.is_file():
         return f"File not found: {p}"
     if p.stat().st_size > 2_000_000:

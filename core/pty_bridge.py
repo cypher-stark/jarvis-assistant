@@ -22,6 +22,7 @@ import uuid
 from pathlib import Path
 
 from core import self_build
+from core.security_guard import is_sensitive_path
 
 if os.name == "posix":
     import fcntl
@@ -77,6 +78,8 @@ class PtySession:
         if cwd:
             self_build._check_text(str(cwd))
             workdir = Path(str(cwd)).expanduser().resolve()
+            if is_sensitive_path(workdir) or "/.ssh" in workdir.as_posix().lower():
+                raise self_build.SafetyError(f"Blocked: cannot start terminal inside sensitive directory '{workdir}'.")
             if workdir.is_file():
                 workdir = workdir.parent
             if not workdir.is_dir():
@@ -315,6 +318,8 @@ def ask_cli(prompt: str, *, tool: str = "opencode", continue_session: bool = Fal
     target = str(tool or "opencode").strip().lower()
     timeout = max(1.0, min(300.0, float(timeout or 180.0)))
     workdir = Path(str(cwd or ROOT)).expanduser().resolve()
+    if is_sensitive_path(workdir) or "/.ssh" in workdir.as_posix().lower():
+        raise self_build.SafetyError(f"Blocked: cannot run CLI inside sensitive directory '{workdir}'.")
     if not workdir.is_dir():
         workdir = workdir.parent if workdir.is_file() else ROOT
     try:
@@ -322,7 +327,7 @@ def ask_cli(prompt: str, *, tool: str = "opencode", continue_session: bool = Fal
             exe = shutil.which("opencode") or "opencode"
             cmd_args = [exe, "run", "--format", "default", "--auto"] + (
                 ["--continue"] if continue_session else []
-            ) + [prompt]
+            ) + ["--", prompt]
             proc = subprocess.run(
                 cmd_args, cwd=str(workdir), env=self_build._clean_env(),
                 capture_output=True, text=True, timeout=timeout, errors="replace",

@@ -22,6 +22,7 @@ MAX_FIX_ATTEMPTS = 5
 # Model choice, timeout and fallback ladder all live in core/gemini.py.
 from core import gemini
 from core.child_log import logged_output
+from core.self_build import _check_text, _clean_env
 
 MODEL_PLANNER    = gemini.SMART
 MODEL_WRITER     = gemini.SMART
@@ -254,7 +255,10 @@ Code for {file_path}:"""
         response = model.generate_content(prompt)
         code = _strip_fences(response.text)
 
-        full_path = project_dir / file_path
+        file_path_clean = _safe_rel(project_dir.resolve(), file_path)
+        if not file_path_clean:
+            raise ValueError(f"Unsafe target path outside project folder: {file_path!r}")
+        full_path = project_dir / file_path_clean
         full_path.parent.mkdir(parents=True, exist_ok=True)
         full_path.write_text(code, encoding="utf-8")
 
@@ -266,19 +270,28 @@ Code for {file_path}:"""
             raise RateLimitError(str(e))
         raise
 
+_SAFE_PIP_SPEC_RE = re.compile(
+    r"^[A-Za-z0-9][A-Za-z0-9._-]*(\[[A-Za-z0-9_,.-]+\])?([<>=!~]=?[A-Za-z0-9.*+_,-]+(,[<>=!~]=?[A-Za-z0-9.*+_,-]+)*)?$"
+)
+
+
 def _install_dependencies(dependencies: list[str], project_dir: Path) -> str:
     if not dependencies:
         return "No external dependencies."
 
     to_install = []
     for dep in dependencies:
-        pkg_name = re.split(r"[>=<!]", dep)[0].strip()
+        dep_str = str(dep or "").strip()
+        if not _SAFE_PIP_SPEC_RE.match(dep_str):
+            print(f"[DevAgent] Refused unsafe dependency spec: {dep_str!r}")
+            continue
+        pkg_name = re.split(r"[>=<!\[\s]", dep_str)[0].strip()
         result = subprocess.run(
             [sys.executable, "-m", "pip", "show", pkg_name],
             capture_output=True, text=True
         )
         if result.returncode != 0:
-            to_install.append(dep)
+            to_install.append(dep_str)
         else:
             print(f"[DevAgent] ✓ Already installed: {pkg_name}")
 
@@ -326,12 +339,14 @@ def _open_vscode(project_dir: Path) -> bool:
 def _run_project(run_command: str, project_dir: Path, timeout: int = 30) -> str:
     print(f"[DevAgent] 🚀 Running: {run_command}")
     try:
+        _check_text(run_command)
         parts = run_command.split()
         if parts[0].lower() == "python":
             parts[0] = sys.executable
 
         result = subprocess.run(
             parts,
+            env=_clean_env(),
             capture_output=True, text=True,
             encoding="utf-8", errors="replace",
             timeout=timeout,
@@ -453,7 +468,10 @@ Fixed code for {fix_path}:"""
             response = model.generate_content(prompt)
             fixed = _strip_fences(response.text)
 
-            full_path = project_dir / fix_path
+            fix_clean = _safe_rel(project_dir.resolve(), fix_path)
+            if not fix_clean:
+                raise ValueError(f"Unsafe fix path outside project folder: {fix_path!r}")
+            full_path = project_dir / fix_clean
             full_path.parent.mkdir(parents=True, exist_ok=True)
             full_path.write_text(fixed, encoding="utf-8")
 

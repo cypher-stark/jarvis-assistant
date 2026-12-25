@@ -28,6 +28,10 @@ CONFIG_FILE = CONFIG_DIR / "api_keys.json"
 
 def ensure_config_dir() -> None:
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(CONFIG_DIR, 0o700)
+    except OSError:
+        pass
 
 def config_exists() -> bool:
     return CONFIG_FILE.exists()
@@ -78,9 +82,17 @@ def _write_config(data: dict, force: bool = False) -> None:
     ensure_config_dir()
     tmp = CONFIG_FILE.with_name(CONFIG_FILE.name + ".tmp")
     tmp.write_text(json.dumps(data, indent=4), encoding="utf-8")
+    try:
+        os.chmod(tmp, 0o600)
+    except OSError:
+        pass
     for attempt in range(20):
         try:
             os.replace(tmp, CONFIG_FILE)
+            try:
+                os.chmod(CONFIG_FILE, 0o600)
+            except OSError:
+                pass
             return
         except PermissionError:
             # Windows: an antivirus scan or a reader can hold the file for a
@@ -163,6 +175,11 @@ def _reveal_provider_secrets(creds: dict) -> dict:
 def load_api_keys() -> dict:
     if not CONFIG_FILE.exists():
         return {}
+    try:
+        if (os.stat(CONFIG_FILE).st_mode & 0o077) != 0:
+            os.chmod(CONFIG_FILE, 0o600)
+    except OSError:
+        pass
     for attempt in range(3):
         try:
             data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
