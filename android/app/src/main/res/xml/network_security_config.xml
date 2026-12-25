@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 9+ blocks cleartext HTTP by default. This permits http:// to your own
+  personal server over Tailscale or same-Wi-Fi LAN. Once you move to HTTPS,
+  remove this file and android:usesCleartextTraffic from AndroidManifest.xml.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

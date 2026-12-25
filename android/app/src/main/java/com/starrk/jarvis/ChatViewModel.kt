@@ -1,0 +1,107 @@
+package com.starrk.jarvis
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+enum class Role { USER, JARVIS }
+
+data class ChatMessage(val id: Long, val role: Role, val text: String)
+
+data class UiState(
+    val messages: List<ChatMessage> = emptyList(),
+    val busy: Boolean = false,
+    val online: Boolean = false,
+    val status: String = "connecting…",
+    val settings: ServerSettings = ServerSettings(),
+    val error: String? = null,
+)
+
+class ChatViewModel(private val prefs: AppPrefs) : ViewModel() {
+    private val _state = MutableStateFlow(UiState(settings = prefs.load()))
+    val state: StateFlow<UiState> = _state.asStateFlow()
+
+    /** Emits every assistant reply so MainActivity can speak it with TextToSpeech. */
+    private val _speak = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val speak: SharedFlow<String> = _speak.asSharedFlow()
+
+    private var nextId = 1L
+    private var serverUrl = ""
+
+    init {
+        refreshHealth()
+    }
+
+    fun refreshHealth() {
+        val s = _state.value.settings
+        viewModelScope.launch {
+            try {
+                serverUrl = ApiClient.health(s.baseUrl, s.appKey)
+                _state.update { it.copy(online = true, status = "online · $serverUrl", error = null) }
+            } catch (e: Exception) {
+                _state.update { it.copy(online = false, status = "offline · ${s.baseUrl}", error = e.message) }
+            }
+        }
+    }
+
+    fun send(text: String) {
+        val prompt = text.trim()
+        val cur = _state.value
+        if (prompt.isEmpty() || cur.busy) return
+        _state.update {
+            it.copy(
+                busy = true,
+                error = null,
+                messages = it.messages + ChatMessage(nextId++, Role.USER, prompt),
+            )
+        }
+        viewModelScope.launch {
+            try {
+                val reply = ApiClient.quick(
+                    base = cur.settings.baseUrl,
+                    prompt = prompt,
+                    device = cur.settings.deviceLabel,
+                    level = cur.settings.level,
+                    key = cur.settings.appKey,
+                )
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        online = true,
+                        messages = it.messages + ChatMessage(nextId++, Role.JARVIS, reply),
+                    )
+                }
+                if (cur.settings.speakReplies) _speak.tryEmit(reply)
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        error = "Sir, server error: ${e.message}",
+                        messages = it.messages + ChatMessage(nextId++, Role.JARVIS, "Sir, server error: ${e.message}"),
+                    )
+                }
+            }
+        }
+    }
+
+    fun updateSettings(new: ServerSettings) {
+        prefs.save(new)
+        _state.update { it.copy(settings = new) }
+        refreshHealth()
+    }
+
+    fun clearChat() {
+        val s = _state.value.settings
+        viewModelScope.launch {
+            runCatching { ApiClient.reset(s.baseUrl, s.deviceLabel, s.appKey) }
+            _state.update { it.copy(messages = emptyList(), error = null) }
+        }
+    }
+}
