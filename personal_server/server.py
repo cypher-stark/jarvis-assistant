@@ -35,6 +35,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from core import gemini  # noqa: E402
+from personal_server import firestore_sync  # noqa: E402
 
 try:
     from fastapi import FastAPI, Request
@@ -146,6 +147,7 @@ async def health():
         "port": PORT,
         "url": f"http://{HOST}:{PORT}",
         "auth_enabled": bool(APP_KEY),
+        "firestore_sync": firestore_sync.enabled(),
         "devices": list(_histories),
     }
 
@@ -172,6 +174,12 @@ async def assistant_quick(req: Request):
         turns = _histories.setdefault(device, [])
         history = list(turns)
 
+    # Optional Google AI Studio step 3: shared Firestore history with the Android app.
+    if firestore_sync.enabled():
+        remote = firestore_sync.pull_messages()
+        if remote:
+            history = remote
+
     lines = [f"SYSTEM: {SYSTEM_PROMPT}", f"STYLE: {guidance}"]
     if history:
         lines.append("RECENT CONVERSATION:")
@@ -197,6 +205,15 @@ async def assistant_quick(req: Request):
         ])
         _histories[device] = turns[-MAX_HISTORY:]
         _save_history()
+
+    if firestore_sync.enabled():
+        threading.Thread(
+            target=lambda: (
+                firestore_sync.push_message("user", prompt),
+                firestore_sync.push_message("model", reply),
+            ),
+            daemon=True,
+        ).start()
 
     return {"reply": reply, "deviceLabel": device, "thinkingLevel": level}
 

@@ -4,6 +4,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Drop your real google-services.json into android/app/ to enable the optional
+// Firebase Firestore + Google Sign-In sync layer (Google AI Studio roadmap step 3).
+// Without it the app still builds and runs against personal_server directly.
+val firebaseEnabled = file("google-services.json").exists()
+if (firebaseEnabled) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "com.starrk.jarvis"
     compileSdk = 35
@@ -17,6 +25,17 @@ android {
         // 10.0.2.2 = host Mac from the Android emulator. On a real phone, set
         // your Mac's Tailscale/LAN IP in the app's ⚙ settings (no rebuild needed).
         buildConfigField("String", "DEFAULT_SERVER", "\"http://10.0.2.2:8765\"")
+        buildConfigField("Boolean", "FIREBASE_ENABLED", firebaseEnabled.toString())
+    }
+
+    sourceSets {
+        getByName("main") {
+            java.srcDirs(
+                "src/main/java",
+                if (firebaseEnabled) "src/firebase/java" else "src/noFirebase/java",
+            )
+            if (firebaseEnabled) res.srcDirs("src/main/res", "src/firebase/res")
+        }
     }
 
     buildFeatures {
@@ -41,6 +60,7 @@ android {
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
+    implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
@@ -48,6 +68,18 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+
+    // OkHttp (timeouts / interceptor) + Retrofit (typed API) — Google AI Studio stack
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.retrofit2:retrofit:2.11.0")
+    implementation("com.squareup.retrofit2:converter-gson:2.11.0")
+
+    if (firebaseEnabled) {
+        implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+        implementation("com.google.firebase:firebase-firestore-ktx")
+        implementation("com.google.firebase:firebase-auth-ktx")
+        implementation("com.google.android.gms:play-services-auth:21.0.0")
+    }
+
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

@@ -28,6 +28,9 @@ Optional env:
 | `PERSONAL_SERVER_PORT` | `8765` | Port |
 | `PERSONAL_SERVER_KEY` | *(unset = auth off)* | Optional `X-App-Key` header for public deployments |
 | `PERSONAL_SYSTEM_PROMPT` | JARVIS persona | Custom assistant instructions |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | *(unset)* | Optional Firestore sync: path to a Google service account JSON |
+| `FIRESTORE_UID` | *(unset)* | The Firebase Auth UID from Google Sign-In in the Android app |
+| `FIRESTORE_PROJECT_ID` | from service account | Firestore project override |
 
 ## Use from your Android app
 
@@ -45,6 +48,20 @@ Optional env:
 | `POST /api/reset` | clear history (`{"deviceLabel": "Android"}` or `{}` for all) |
 
 Chat history is stored outside the repo at `~/.jarvis/personal_server_history.json`, so nothing personal is committed to GitHub.
+
+## Optional: Firebase Firestore sync (Mac ↔ Android)
+
+Direct history already syncs through this server when Mac JARVIS uses `CONTINUUM_URL=<this server>`. If you also want Google Sign-In + Firestore (Google AI Studio step 3):
+
+1. Create a Firebase project → **Firestore Database** + enable **Google** sign-in provider.
+2. Android: download `google-services.json` into `android/app/` (gitignored), set your **Web client ID** in `android/app/src/firebase/res/values/firebase_strings.xml`, and re-sync Gradle. Firestore sync becomes active automatically and shows a *Sign in with Google* button in the app's ⚙ dialog.
+3. Mac: create a service account JSON with **Cloud Datastore User** role and run:
+   ```bash
+   GOOGLE_SERVICE_ACCOUNT_JSON=/path/to/sa.json \
+   FIRESTORE_UID=<uid from Google Sign-In> \
+   ./start-personal-server.command
+   ```
+Both sides read/write `users/{FIRESTORE_UID}/messages` — so a chat started on Android appears in Mac JARVIS's next prompt and vice versa. Uses only `requests` + `cryptography` (no new Python dependency).
 
 ## If you host it on a personal VPS / Cloud Run
 

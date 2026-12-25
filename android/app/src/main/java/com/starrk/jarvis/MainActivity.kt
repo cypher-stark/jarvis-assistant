@@ -15,6 +15,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
@@ -30,11 +32,27 @@ class MainActivity : ComponentActivity() {
     private var recognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private var firestoreUnsub: (() -> Unit)? = null
+    private var firestoreUid by mutableStateOf(FirestoreSync.currentUid())
 
     private val micPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) startListening() else Toast.makeText(this, "Mic permission needed for voice", Toast.LENGTH_SHORT).show()
+    }
+
+    private val googleSignIn = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        FirestoreSync.handleSignInResult(result.data) { ok, info ->
+            Toast.makeText(
+                this,
+                if (ok) "Firestore sync on: $info" else "Google sign-in: $info",
+                Toast.LENGTH_SHORT,
+            ).show()
+            firestoreUid = FirestoreSync.currentUid()
+            if (ok) attachFirestore() else detachFirestore()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,6 +64,11 @@ class MainActivity : ComponentActivity() {
             this,
             viewModelFactory { initializer { ChatViewModel(prefs) } }
         )[ChatViewModel::class.java]
+
+        vm.onLocalMessage = { msg ->
+            firestoreUid?.let { FirestoreSync.push(it, msg) }
+        }
+        if (firestoreUid != null) attachFirestore()
 
         tts = TextToSpeech(this) { status -> ttsReady = status == TextToSpeech.SUCCESS }
 
@@ -63,9 +86,34 @@ class MainActivity : ComponentActivity() {
         setContent {
             JarvisTheme {
                 val ui by vm.state.collectAsState()
-                ChatScreen(vm = vm, onMicClick = { onMicClicked() })
+                ChatScreen(
+                    vm = vm,
+                    onMicClick = { onMicClicked() },
+                    firestoreEnabled = FirestoreSync.enabled,
+                    firestoreUid = firestoreUid,
+                    onGoogleSignIn = {
+                        FirestoreSync.signInIntent(this)?.let { googleSignIn.launch(it) }
+                    },
+                    onGoogleSignOut = {
+                        FirestoreSync.signOut()
+                        detachFirestore()
+                        firestoreUid = null
+                        vm.clearChat()
+                    },
+                )
             }
         }
+    }
+
+    private fun attachFirestore() {
+        firestoreUnsub?.invoke()
+        val uid = FirestoreSync.currentUid() ?: return
+        firestoreUnsub = FirestoreSync.observe(uid) { messages -> vm.showRemoteMessages(messages) }
+    }
+
+    private fun detachFirestore() {
+        firestoreUnsub?.invoke()
+        firestoreUnsub = null
     }
 
     private fun onMicClicked() {
@@ -115,6 +163,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        detachFirestore()
         recognizer?.destroy()
         recognizer = null
         tts?.stop()

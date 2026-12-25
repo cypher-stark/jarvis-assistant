@@ -16,6 +16,10 @@ Mac JARVIS (plugins/continuum_ask.py with CONTINUUM_URL=this server) ──┘
 
 Shared chat history per `deviceLabel` means a conversation started on Mac continues on Android and vice versa — **no Firebase / Google Sign-In setup required** for the personal version.
 
+Google AI Studio's stack is layered on top as an **optional** module:
+- **Retrofit 2 + Gson over OkHttp** handles all server calls (`ApiClient.kt`).
+- **Firebase Firestore + Google Sign-In** (`src/firebase/java/.../FirestoreSync.kt`) activates automatically the moment you drop your real `android/app/google-services.json` in place; without it the no-op stub (`src/noFirebase/java/...`) keeps the app building and running cleanly. When enabled, ⚙ gets a *Sign in with Google* button and chat syncs through `users/{uid}/messages` with `personal_server/firestore_sync.py` on the Mac.
+
 ## Run on your phone (Android Studio)
 
 1. Open **Android Studio** → **Open** → select this `android/` folder.
@@ -38,7 +42,9 @@ Shared chat history per `deviceLabel` means a conversation started on Mac contin
 | `app/src/main/java/com/starrk/jarvis/MainActivity.kt` | Compose host, `SpeechRecognizer`, `TextToSpeech`, mic permission |
 | `app/src/main/java/com/starrk/jarvis/ChatScreen.kt` | `LazyColumn` chat, input, thinking-level chips, settings dialog |
 | `app/src/main/java/com/starrk/jarvis/ChatViewModel.kt` | State (`StateFlow`), `send()`, `refreshHealth()`, `clearChat()` |
-| `app/src/main/java/com/starrk/jarvis/ApiClient.kt` | OkHttp `POST /api/assistant/quick`, `/health`, `/api/reset` |
+| `app/src/main/java/com/starrk/jarvis/ApiClient.kt` | Retrofit + OkHttp `POST /api/assistant/quick`, `/health`, `/api/reset` |
+| `app/src/firebase/java/.../FirestoreSync.kt` | Optional Google Sign-In + Firestore real-time sync (active with `google-services.json`) |
+| `app/src/noFirebase/java/.../FirestoreSync.kt` | No-op stub when Firebase isn't configured |
 | `app/src/main/java/com/starrk/jarvis/AppPrefs.kt` | SharedPreferences for server URL / device / key / level |
 | `app/src/main/AndroidManifest.xml` | `INTERNET`, `RECORD_AUDIO`, cleartext LAN/Tailscale traffic |
 | `app/src/main/res/xml/network_security_config.xml` | Allows `http://` to your personal server (remove when moving to HTTPS) |
@@ -46,6 +52,14 @@ Shared chat history per `deviceLabel` means a conversation started on Mac contin
 ## Signed APK
 
 In Android Studio: **Build → Generate Signed App Bundle / APK → APK → Create new keystore** (store the `.jks` safely outside the repo — it is never committed). Your app, your signing key, your code.
+
+## Enable optional Firebase Firestore sync (Google AI Studio step 3)
+
+1. Firebase Console → create project → **Firestore Database** + **Authentication → Google** enabled.
+2. Add an Android app (`com.starrk.jarvis`), download `google-services.json` → copy to `android/app/` (gitignored).
+3. From Project settings → **Web API key / Web client ID**, replace `YOUR_WEB_CLIENT_ID` in `android/app/src/firebase/res/values/firebase_strings.xml`.
+4. Android Studio → **Sync Project with Gradle Files** → ⚙ now shows **Sign in with Google**.
+5. On the Mac server, set `GOOGLE_SERVICE_ACCOUNT_JSON` + `FIRESTORE_UID` (see `personal_server/README.md`) to share the same Firestore collection.
 
 ## Going public later
 

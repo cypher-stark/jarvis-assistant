@@ -19,6 +19,10 @@ config/whatsapp_web/
 *credentials*.json
 .env
 .env.*
+# Android app-local Firebase config and signing keys (never commit)
+android/app/google-services.json
+*.jks
+*.keystore
 
 # ── Personal data the assistant accumulates about you ─────────────────────────
 memory/long_term.json

@@ -1,27 +1,95 @@
 package com.starrk.jarvis
 
+import com.google.gson.annotations.SerializedName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import retrofit2.Response
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+import retrofit2.http.Body
+import retrofit2.http.GET
+import retrofit2.http.Header
+import retrofit2.http.POST
 import java.util.concurrent.TimeUnit
 
+/** Wire models for personal_server/server.py (same contract as Continuum). */
+data class QuickRequest(
+    val prompt: String,
+    @SerializedName("deviceLabel") val deviceLabel: String,
+    @SerializedName("thinkingLevel") val thinkingLevel: String,
+)
+data class QuickResponse(
+    val reply: String? = null,
+    @SerializedName("deviceLabel") val deviceLabel: String? = null,
+    @SerializedName("thinkingLevel") val thinkingLevel: String? = null,
+)
+data class HealthResponse(val ok: Boolean = false, val url: String? = null)
+data class ResetRequest(@SerializedName("deviceLabel") val deviceLabel: String = "")
+
+interface JarvisApi {
+    @POST("api/assistant/quick")
+    suspend fun quick(
+        @Header("X-App-Key") key: String?,
+        @Body body: QuickRequest,
+    ): Response<QuickResponse>
+
+    @GET("health")
+    suspend fun health(@Header("X-App-Key") key: String?): Response<HealthResponse>
+
+    @POST("api/reset")
+    suspend fun reset(
+        @Header("X-App-Key") key: String?,
+        @Body body: ResetRequest,
+    ): Response<Map<String, Any?>>
+}
+
 /**
- * Direct client for personal_server/server.py — no pairing token, no login.
- * The Gemini API key stays on the server; never put it in this APK.
+ * Retrofit over OkHttp, talking directly to personal_server/server.py.
+ * No pairing token, no login; optional X-App-Key only if the server requires it.
+ * The Gemini key always stays on the server, never in this APK.
  */
 object ApiClient {
-    private const val JSON_MIME = "application/json; charset=utf-8"
-    private val json = JSON_MIME.toMediaType()
-
     private val http = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(75, TimeUnit.SECONDS) // "high" thinking may take up to 60s
         .writeTimeout(15, TimeUnit.SECONDS)
         .build()
+
+    @Volatile
+    private var cachedBase: String? = null
+
+    @Volatile
+    private var cachedApi: JarvisApi? = null
+
+    private fun service(base: String): JarvisApi {
+        val clean = base.trim().trimEnd('/')
+        if (clean == cachedBase) cachedApi?.let { return it }
+        synchronized(this) {
+            if (clean != cachedBase || cachedApi == null) {
+                cachedApi = Retrofit.Builder()
+                    .baseUrl("$clean/")
+                    .client(http)
+                    .addConverterFactory(GsonConverterFactory.create())
+                    .build()
+                    .create(JarvisApi::class.java)
+                cachedBase = clean
+            }
+            return cachedApi!!
+        }
+    }
+
+    private fun <T> unwrap(resp: Response<T>): T {
+        if (!resp.isSuccessful) {
+            val err = runCatching { JSONObject(resp.errorBody()?.string().orEmpty()).optString("error") }
+                .getOrNull()
+            throw IllegalStateException(err?.takeIf { it.isNotBlank() } ?: "HTTP ${resp.code()}")
+        }
+        return resp.body() ?: throw IllegalStateException("Empty response from server")
+    }
+
+    private fun keyOrNull(key: String): String? = key.trim().ifBlank { null }
 
     suspend fun quick(
         base: String,
@@ -30,52 +98,16 @@ object ApiClient {
         level: String,
         key: String,
     ): String = withContext(Dispatchers.IO) {
-        val body = JSONObject()
-            .put("prompt", prompt)
-            .put("deviceLabel", device)
-            .put("thinkingLevel", level)
-            .toString()
-            .toRequestBody(json)
-
-        val request = Request.Builder()
-            .url("${base.trimEnd('/')}/api/assistant/quick")
-            .post(body)
-            .apply { if (key.isNotBlank()) header("X-App-Key", key) }
-            .build()
-
-        http.newCall(request).execute().use { resp ->
-            val raw = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) {
-                val err = runCatching { JSONObject(raw).optString("error") }.getOrNull()
-                throw IllegalStateException(err?.takeIf { it.isNotBlank() } ?: "HTTP ${resp.code}")
-            }
-            JSONObject(raw).optString("reply").takeIf { it.isNotBlank() }
-                ?: throw IllegalStateException("Empty reply from server")
-        }
+        val data = unwrap(service(base).quick(keyOrNull(key), QuickRequest(prompt, device, level)))
+        data.reply?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Empty reply from server")
     }
 
     suspend fun health(base: String, key: String): String = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url("${base.trimEnd('/')}/health")
-            .get()
-            .apply { if (key.isNotBlank()) header("X-App-Key", key) }
-            .build()
-
-        http.newCall(request).execute().use { resp ->
-            if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
-            JSONObject(resp.body?.string().orEmpty()).optString("url", base)
-        }
+        unwrap(service(base).health(keyOrNull(key))).url ?: base
     }
 
     suspend fun reset(base: String, device: String, key: String) = withContext(Dispatchers.IO) {
-        val body = JSONObject().put("deviceLabel", device).toString().toRequestBody(json)
-        val request = Request.Builder()
-            .url("${base.trimEnd('/')}/api/reset")
-            .post(body)
-            .apply { if (key.isNotBlank()) header("X-App-Key", key) }
-            .build()
-        http.newCall(request).execute().use { resp ->
-            if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
-        }
+        unwrap(service(base).reset(keyOrNull(key), ResetRequest(device)))
     }
 }

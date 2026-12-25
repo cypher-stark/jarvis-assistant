@@ -53,6 +53,10 @@ import androidx.compose.ui.unit.sp
 fun ChatScreen(
     vm: ChatViewModel,
     onMicClick: () -> Unit,
+    firestoreEnabled: Boolean = false,
+    firestoreUid: String? = null,
+    onGoogleSignIn: () -> Unit = {},
+    onGoogleSignOut: () -> Unit = {},
 ) {
     val ui by vm.state.collectAsState()
     var input by remember { mutableStateOf("") }
@@ -230,6 +234,10 @@ fun ChatScreen(
     if (showSettings) {
         SettingsDialog(
             current = ui.settings,
+            firestoreEnabled = firestoreEnabled,
+            firestoreUid = firestoreUid,
+            onGoogleSignIn = onGoogleSignIn,
+            onGoogleSignOut = onGoogleSignOut,
             onDismiss = { showSettings = false },
             onSave = {
                 vm.updateSettings(it)
@@ -244,6 +252,10 @@ fun ChatScreen(
 @Composable
 private fun SettingsDialog(
     current: ServerSettings,
+    firestoreEnabled: Boolean,
+    firestoreUid: String?,
+    onGoogleSignIn: () -> Unit,
+    onGoogleSignOut: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (ServerSettings) -> Unit,
     onClear: () -> Unit,
@@ -297,6 +309,21 @@ private fun SettingsDialog(
                 ) {
                     androidx.compose.material3.Checkbox(checked = speak, onCheckedChange = { speak = it })
                     Text("Speak replies aloud (TextToSpeech)", color = JarvisText, fontSize = 13.sp)
+                }
+                if (firestoreEnabled) {
+                    androidx.compose.material3.HorizontalDivider(color = JarvisLine)
+                    Spacer(Modifier.height(6.dp))
+                    Text("FIRESTORE SYNC", color = JarvisOrange, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    if (firestoreUid == null) {
+                        TextButton(onClick = onGoogleSignIn) {
+                            Text("Sign in with Google", color = JarvisOrange, fontSize = 13.sp)
+                        }
+                    } else {
+                        Text("Synced · $firestoreUid", color = JarvisMuted, fontSize = 12.sp)
+                        TextButton(onClick = onGoogleSignOut) {
+                            Text("Sign out", color = Color(0xFFF87171), fontSize = 12.sp)
+                        }
+                    }
                 }
                 Spacer(Modifier.height(4.dp))
                 TextButton(onClick = onClear) {

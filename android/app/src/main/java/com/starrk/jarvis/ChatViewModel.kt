@@ -35,6 +35,14 @@ class ChatViewModel(private val prefs: AppPrefs) : ViewModel() {
     private var nextId = 1L
     private var serverUrl = ""
 
+    /** Set by MainActivity to mirror local messages into Firestore when enabled. */
+    var onLocalMessage: ((ChatMessage) -> Unit)? = null
+
+    /** Firestore snapshot becomes the single source of truth for chat history. */
+    fun showRemoteMessages(messages: List<ChatMessage>) {
+        _state.update { it.copy(messages = messages, error = null) }
+    }
+
     init {
         refreshHealth()
     }
@@ -55,13 +63,15 @@ class ChatViewModel(private val prefs: AppPrefs) : ViewModel() {
         val prompt = text.trim()
         val cur = _state.value
         if (prompt.isEmpty() || cur.busy) return
+        val userMsg = ChatMessage(nextId++, Role.USER, prompt)
         _state.update {
             it.copy(
                 busy = true,
                 error = null,
-                messages = it.messages + ChatMessage(nextId++, Role.USER, prompt),
+                messages = it.messages + userMsg,
             )
         }
+        onLocalMessage?.invoke(userMsg)
         viewModelScope.launch {
             try {
                 val reply = ApiClient.quick(
@@ -71,22 +81,27 @@ class ChatViewModel(private val prefs: AppPrefs) : ViewModel() {
                     level = cur.settings.level,
                     key = cur.settings.appKey,
                 )
+                val replyMsg = ChatMessage(nextId++, Role.JARVIS, reply)
                 _state.update {
                     it.copy(
                         busy = false,
                         online = true,
-                        messages = it.messages + ChatMessage(nextId++, Role.JARVIS, reply),
+                        messages = it.messages + replyMsg,
                     )
                 }
+                onLocalMessage?.invoke(replyMsg)
                 if (cur.settings.speakReplies) _speak.tryEmit(reply)
             } catch (e: Exception) {
+                val err = "Sir, server error: ${e.message}"
+                val errMsg = ChatMessage(nextId++, Role.JARVIS, err)
                 _state.update {
                     it.copy(
                         busy = false,
-                        error = "Sir, server error: ${e.message}",
-                        messages = it.messages + ChatMessage(nextId++, Role.JARVIS, "Sir, server error: ${e.message}"),
+                        error = err,
+                        messages = it.messages + errMsg,
                     )
                 }
+                onLocalMessage?.invoke(errMsg)
             }
         }
     }
