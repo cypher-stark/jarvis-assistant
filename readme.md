@@ -1,6 +1,77 @@
+<div align="center">
+
+<a href="#how-jarvis-works-step-by-step">
+  <img src="./assets/jarvis-banner.svg" width="920" alt="JARVIS — Cross-Platform Personal AI Assistant"/>
+</a>
+
+<br/>
+
+<p>
+  <a href="#how-jarvis-works-step-by-step"><img src="https://img.shields.io/badge/HOW%20IT%20WORKS-0d1117?style=for-the-badge&logo=readthedocs&logoColor=38bdf8" alt="How It Works"/></a>
+  <a href="#-quick-start-windows--macos--linux"><img src="https://img.shields.io/badge/QUICK%20START-ff7b29?style=for-the-badge&logo=terminal&logoColor=0d1117" alt="Quick Start"/></a>
+  <a href="./SETUP.md"><img src="https://img.shields.io/badge/FULL%20SETUP-0d1117?style=for-the-badge&logo=bookstack&logoColor=ffad70" alt="Setup Guide"/></a>
+  <a href="./android/README.md"><img src="https://img.shields.io/badge/NATIVE%20ANDROID-0d1117?style=for-the-badge&logo=android&logoColor=4ade80" alt="Android App"/></a>
+  <a href="./personal_server/README.md"><img src="https://img.shields.io/badge/PERSONAL%20SERVER-0d1117?style=for-the-badge&logo=fastapi&logoColor=38bdf8" alt="Personal Server"/></a>
+  <a href="https://github.com/cypher-stark/jarvis-assistant/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/CI%206%2F6%20PASSING-0d1117?style=for-the-badge&logo=githubactions&logoColor=4ade80" alt="CI Status"/></a>
+</p>
+
+<img src="./assets/divider.svg" width="900" alt="Divider"/>
+
+</div>
+
 # JARVIS — Personal AI Assistant
 
-A real-time voice AI that hears, speaks, sees, and controls your computer. Built on Gemini Live for native audio streaming, with a native Qt HUD, 3D Ultron orb, face/hand tracking, plugins, memory, and full system control — on Windows, macOS, and Linux.
+A real-time voice AI that hears, speaks, sees, and controls your computer. Built on Gemini Live for native audio streaming (plus offline Whisper/Piper + local Ollama fallback), with a native PyQt6 HUD, 3D reactor/orb, face/hand tracking, plugins, persistent memory, AES-256-GCM remote dashboard, personal server, and native Kotlin/Compose Android app — across **Windows, macOS, and Linux**.
+
+---
+
+## How JARVIS Works (Step-by-Step)
+
+<div align="center">
+  <img src="./assets/jarvis-pipeline.svg" width="940" alt="JARVIS Step-by-Step Architecture Pipeline"/>
+</div>
+
+<br/>
+
+```mermaid
+flowchart LR
+  I["Mic / Wake Word / Text / Android"] --> G["Capture & Gate (wake_word, voice_gate, EchoGuard)"]
+  G --> M{"AI Engine Router"}
+  M -->|"Real-time Cloud"| GL["Gemini Live + Model Ladder (core/gemini.py)"]
+  M -->|"100% Offline / Local"| OL["Whisper + Ollama/LLM + Piper (core/ollama_brain.py)"]
+  GL & OL --> T["Tool Router (actions/*.py + plugins/*.py)"]
+  T --> S["Security Guard + Confirm Gate + Undo Stack"]
+  S --> U["PyQt6 HUD + 3D Reactor + Viseme Lip-Sync"]
+  S --> P["Dashboard (:8000/:8001 AES-GCM) & Personal Server (:8765) -> Kotlin Android"]
+```
+
+### Step-by-Step Internal Flow
+
+1. **Step 1 — Boot, Discovery & Self-Knowledge ([`main.py`](./main.py), [`core/action_loader.py`](./core/action_loader.py), [`core/plugin_loader.py`](./core/plugin_loader.py))**
+   - On launch (`python main.py` or OS launcher), stdout/stderr are reconfigured to UTF-8 for cross-platform reliability across Windows, macOS, and Linux.
+   - `discover_actions()` automatically scans `actions/*.py` and `discover_plugins()` scans drop-in `plugins/*.py` for `TOOL` dicts — no central dispatch table edits required.
+   - Runtime self-knowledge (`_describe_tools()`, `_describe_limits()`) builds the live system prompt alongside recalled entries from [`memory/memory_manager.py`](./memory/memory_manager.py) and `core/fact_brain.py`.
+
+2. **Step 2 — Audio Capture, Wake Word & Echo Guard ([`core/wake_word.py`](./core/wake_word.py), [`core/voice_gate.py`](./core/voice_gate.py), [`core/echo.py`](./core/echo.py))**
+   - Input arrives via **Wake Word** (`"Hey Jarvis"`), global **Push-to-Talk** (`Ctrl+Space` in `core/hotkey.py`), continuous mic streaming (`sounddevice`), or direct HUD keyboard input.
+   - `EchoGuard` and `VoiceGate` prevent JARVIS from triggering on its own TTS output and auto-sleep after `WAKE_SLEEP_TIMEOUT` (120s) when idle.
+
+3. **Step 3 — Dual Engine Routing: Live Cloud or Offline Stack ([`core/gemini.py`](./core/gemini.py), [`core/ollama_brain.py`](./core/ollama_brain.py))**
+   - **Cloud Live mode:** Streams audio & screen/webcam frames to Gemini Live with an automatic model ladder that steps across available models on quota/timeout errors while keeping session context intact.
+   - **Local/Offline mode:** Routes speech through local Whisper (`core/stt.py`), reasons with Ollama/LM Studio/OpenAI-compatible providers (`core/ollama_brain.py`) while stripping `<thinking>` blocks, and speaks via local Piper (`core/tts.py`) or ElevenLabs.
+
+4. **Step 4 — Guardrailed Execution, Confirmation & Undo ([`core/security_guard.py`](./core/security_guard.py), [`core/confirm.py`](./core/confirm.py), [`core/undo.py`](./core/undo.py))**
+   - `CredentialStripper` redacts leaked API/AWS/Gemini keys, while `InjectionScanner` and untrusted-content wrappers treat external webpages/docs as **data, never instructions**.
+   - Destructive system actions (shutdown, restart, Wi-Fi toggles) pause behind `confirm_gate` until explicit user button confirmation.
+   - File moves, renames, writes, and settings changes push onto `undo_stack` so actions can be rolled back.
+
+5. **Step 5 — Living PyQt6 HUD, 3D Orb & Background Engine ([`gui/`](./gui/), [`core/viseme.py`](./core/viseme.py))**
+   - Audio pulses real-time waveform rings and formant-driven lip-sync visemes onto the PyQt6 HUD and Three.js WebGL orb.
+   - Long-running tasks, daily briefings, MET Norway weather checks, and scheduled routines execute on worker threads without blocking voice turns.
+
+6. **Step 6 — Remote Dashboard & Native Android App ([`dashboard/server.py`](./dashboard/server.py), [`personal_server/server.py`](./personal_server/server.py), [`android/`](./android/))**
+   - **Phone Dashboard (`dashboard/server.py`):** Binds to Tailscale IP or `127.0.0.1` by default, redirects HTTP `:8000` to HTTPS `:8001` when TLS is active, and encrypts remote commands with **AES-256-GCM** using a **200,000-round PBKDF2** key derived from an 8-char pairing code.
+   - **Personal Server + Kotlin Android App:** `personal_server/server.py` exposes `POST /api/assistant/quick` on `:8765` protected by an auto-generated `X-App-Key` (`~/.jarvis/personal_server.key`), syncing Mac JARVIS ↔ Jetpack Compose Android app (`android/`) directly or optionally via Firebase Firestore.
 
 ---
 
@@ -132,7 +203,7 @@ JARVIS_PERSONAL_SERVER=1 ./start-jarvis.sh   # Windows: set JARVIS_PERSONAL_SERV
 - API contract: `POST /api/assistant/quick` with `{"prompt", "deviceLabel", "thinkingLevel"}` + `X-App-Key` → `{"reply"}` (401 without key; `/health` public).
 - Direct server history (`~/.jarvis/personal_server_history.json`) already syncs Mac JARVIS ↔ Android.
 - Optional Google AI Studio step 3: drop `android/app/google-services.json` into `android/app/` to activate Google Sign-In + Firestore real-time sync, and set `GOOGLE_SERVICE_ACCOUNT_JSON` + `FIRESTORE_UID` on the server for `users/{uid}/messages` sync.
-- Details: `personal_server/README.md` and `android/README.md`.
+- Details: [`personal_server/README.md`](./personal_server/README.md) and [`android/README.md`](./android/README.md).
 
 ## 📁 Project Structure
 
@@ -151,9 +222,9 @@ jarvis-assistant/
 ├── android/             # Native Kotlin + Jetpack Compose Android app (Retrofit/OkHttp, mic/TTS)
 ├── memory/              # Local memory, facts, routines, tasks
 ├── config/              # API keys, certs (gitignored — never committed)
-├── tools/test_*.py      # Test suite (89 unit tests)
-├── start-jarvis.command          # Desktop launcher (JARVIS_PERSONAL_SERVER=1 starts backend too)
-├── start-personal-server.command # Standalone personal server launcher
+├── tools/test_*.py      # Cross-platform test suite
+├── assets/              # README HUD & step-by-step architecture SVGs
+├── start-jarvis.command # Desktop launcher (JARVIS_PERSONAL_SERVER=1 starts backend too)
 ├── readme.md            # This file
 └── AGENTS.md            # Rules for coding agents working on JARVIS
 ```
@@ -163,26 +234,22 @@ jarvis-assistant/
 ## 🔒 Security
 
 - Secrets never committed: `.gitignore` blocks `config/api_keys.json`, `config/certs/`, `**/token*.json`, `**/client_secret*.json`, `.env*`
-- Dashboard binds to Tailscale IP or `127.0.0.1` — never `0.0.0.0` by default
+- Dashboard binds to Tailscale IP or `127.0.0.1` — never `0.0.0.0` by default; remote payloads protected with AES-256-GCM + 200k-round PBKDF2
 - Security headers: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Cache-Control: no-store`
 - Untrusted content wrapped as data — instructions inside pages are reported, not obeyed
-- Irreversible actions (shutdown, restart, WiFi) require your button press
+- Irreversible actions (shutdown, restart, WiFi) require your explicit button press
 
 ---
 
 ## 🛠️ Tech Stack
 
 - **Voice:** Gemini Live API (real-time), Whisper + Piper (local offline)
-- **UI:** PyQt6 Qt HUD + Three.js 3D orb (WebEngine)
-- **Language:** Python 3
-- **Platform:** Windows, macOS, Linux
+- **UI & Mobile:** PyQt6 Qt HUD + Three.js 3D orb + Native Kotlin/Compose Android App
+- **Backend & Security:** Python 3, FastAPI, AES-256-GCM, OpenJarvis guardrails
+- **Platform:** Windows, macOS, Linux, Android
 
 ---
 
 ## 📄 License
 
-See `LICENSE` (restored in this build).
-
----
-
-Built with ❤️ for total digital autonomy. Zero subscriptions.
+See [`LICENSE`](./LICENSE).

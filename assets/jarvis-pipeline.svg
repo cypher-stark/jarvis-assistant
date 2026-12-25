@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 280" width="980" height="280" role="img" aria-label="How JARVIS Works — Step by Step Execution Pipeline">
+  <defs>
+    <linearGradient id="jpBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#050810"/>
+      <stop offset="100%" stop-color="#0d1422"/>
+    </linearGradient>
+    <linearGradient id="jpPulse" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#ff7b29"/>
+      <stop offset="100%" stop-color="#4ade80"/>
+    </linearGradient>
+    <clipPath id="jpClip"><rect width="980" height="280" rx="14"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#jpClip)">
+    <rect width="980" height="280" fill="url(#jpBg)"/>
+    <rect x="0" y="0" width="980" height="3" fill="url(#jpPulse)" opacity="0.85"/>
+
+    <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
+      <text x="22" y="28" fill="#7dd3fc" font-size="11" font-weight="700" letter-spacing="1.5">JARVIS RUNTIME ARCHITECTURE // STEP-BY-STEP FLOW</text>
+      <text x="958" y="28" text-anchor="end" fill="#64748b" font-size="10">FAIL-CLOSED · LOCAL-FIRST</text>
+    </g>
+    <line x1="20" y1="42" x2="960" y2="42" stroke="#1e293b"/>
+
+    <!-- Backbone pulse -->
+    <line x1="95" y1="154" x2="885" y2="154" stroke="#1e293b" stroke-width="2"/>
+    <line x1="95" y1="154" x2="885" y2="154" stroke="url(#jpPulse)" stroke-width="2.5" stroke-dasharray="30 220">
+      <animate attributeName="stroke-dashoffset" values="250;0" dur="3s" repeatCount="indefinite"/>
+    </line>
+
+    <!-- Step 1 -->
+    <g transform="translate(18, 58)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+      <rect width="176" height="198" rx="10" fill="#101826" stroke="#38bdf8" stroke-opacity="0.6"/>
+      <rect x="10" y="10" width="56" height="19" rx="5" fill="#38bdf8" fill-opacity="0.16"/>
+      <text x="38" y="23" text-anchor="middle" fill="#7dd3fc" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700">STEP 01</text>
+      <text x="10" y="50" fill="#f8fafc" font-size="13" font-weight="800">Boot &amp; Discover</text>
+      <text x="10" y="70" fill="#94a3b8" font-size="10.5">• Load OS API/secrets</text>
+      <text x="10" y="87" fill="#94a3b8" font-size="10.5">• Scan actions/*.py</text>
+      <text x="10" y="104" fill="#94a3b8" font-size="10.5">• Scan plugins/*.py</text>
+      <text x="10" y="121" fill="#94a3b8" font-size="10.5">• Inject live context</text>
+      <line x1="10" y1="138" x2="166" y2="138" stroke="#1e293b"/>
+      <text x="10" y="156" fill="#7dd3fc" font-family="ui-monospace, monospace" font-size="9">main.py + action_loader</text>
+      <text x="10" y="172" fill="#64748b" font-family="ui-monospace, monospace" font-size="9">+ plugin_loader.py</text>
+    </g>
+
+    <!-- Step 2 -->
+    <g transform="translate(210, 58)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+      <rect width="176" height="198" rx="10" fill="#101826" stroke="#a78bfa" stroke-opacity="0.6"/>
+      <rect x="10" y="10" width="56" height="19" rx="5" fill="#a78bfa" fill-opacity="0.16"/>
+      <text x="38" y="23" text-anchor="middle" fill="#c4b5fd" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700">STEP 02</text>
+      <text x="10" y="50" fill="#f8fafc" font-size="13" font-weight="800">Capture &amp; Gate</text>
+      <text x="10" y="70" fill="#94a3b8" font-size="10.5">• "Hey Jarvis" wake</text>
+      <text x="10" y="87" fill="#94a3b8" font-size="10.5">• Ctrl+Space PTT</text>
+      <text x="10" y="104" fill="#94a3b8" font-size="10.5">• Self-echo filter</text>
+      <text x="10" y="121" fill="#94a3b8" font-size="10.5">• Hybrid voice / text</text>
+      <line x1="10" y1="138" x2="166" y2="138" stroke="#1e293b"/>
+      <text x="10" y="156" fill="#c4b5fd" font-family="ui-monospace, monospace" font-size="9">wake_word + echo.py</text>
+      <text x="10" y="172" fill="#64748b" font-family="ui-monospace, monospace" font-size="9">voice_gate + hotkey.py</text>
+    </g>
+
+    <!-- Step 3 -->
+    <g transform="translate(402, 58)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+      <rect width="176" height="198" rx="10" fill="#101826" stroke="#ff7b29" stroke-opacity="0.65"/>
+      <rect x="10" y="10" width="56" height="19" rx="5" fill="#ff7b29" fill-opacity="0.18"/>
+      <text x="38" y="23" text-anchor="middle" fill="#ffad70" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700">STEP 03</text>
+      <text x="10" y="50" fill="#f8fafc" font-size="13" font-weight="800">Reason &amp; Fallback</text>
+      <text x="10" y="70" fill="#94a3b8" font-size="10.5">• Gemini Live audio</text>
+      <text x="10" y="87" fill="#94a3b8" font-size="10.5">• Model ladder fallback</text>
+      <text x="10" y="104" fill="#94a3b8" font-size="10.5">• Local Ollama / LLM</text>
+      <text x="10" y="121" fill="#94a3b8" font-size="10.5">• Offline Whisper/Piper</text>
+      <line x1="10" y1="138" x2="166" y2="138" stroke="#1e293b"/>
+      <text x="10" y="156" fill="#ffad70" font-family="ui-monospace, monospace" font-size="9">core/gemini.py</text>
+      <text x="10" y="172" fill="#64748b" font-family="ui-monospace, monospace" font-size="9">ollama_brain + stt/tts</text>
+    </g>
+
+    <!-- Step 4 -->
+    <g transform="translate(594, 58)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+      <rect width="176" height="198" rx="10" fill="#101826" stroke="#f59e0b" stroke-opacity="0.65"/>
+      <rect x="10" y="10" width="56" height="19" rx="5" fill="#f59e0b" fill-opacity="0.18"/>
+      <text x="38" y="23" text-anchor="middle" fill="#fcd34d" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700">STEP 04</text>
+      <text x="10" y="50" fill="#f8fafc" font-size="13" font-weight="800">Guard &amp; Execute</text>
+      <text x="10" y="70" fill="#94a3b8" font-size="10.5">• Credential strip</text>
+      <text x="10" y="87" fill="#94a3b8" font-size="10.5">• Injection boundary</text>
+      <text x="10" y="104" fill="#94a3b8" font-size="10.5">• Confirm gate (power)</text>
+      <text x="10" y="121" fill="#94a3b8" font-size="10.5">• Reversible undo stack</text>
+      <line x1="10" y1="138" x2="166" y2="138" stroke="#1e293b"/>
+      <text x="10" y="156" fill="#fcd34d" font-family="ui-monospace, monospace" font-size="9">security_guard.py</text>
+      <text x="10" y="172" fill="#64748b" font-family="ui-monospace, monospace" font-size="9">confirm.py + undo.py</text>
+    </g>
+
+    <!-- Step 5 -->
+    <g transform="translate(786, 58)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+      <rect width="176" height="198" rx="10" fill="#101826" stroke="#4ade80" stroke-opacity="0.65"/>
+      <rect x="10" y="10" width="56" height="19" rx="5" fill="#4ade80" fill-opacity="0.16"/>
+      <text x="38" y="23" text-anchor="middle" fill="#86efac" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700">STEP 05</text>
+      <text x="10" y="50" fill="#f8fafc" font-size="13" font-weight="800">HUD &amp; Multi-Device</text>
+      <text x="10" y="70" fill="#94a3b8" font-size="10.5">• PyQt6 HUD + 3D Orb</text>
+      <text x="10" y="87" fill="#94a3b8" font-size="10.5">• AES-GCM Dashboard</text>
+      <text x="10" y="104" fill="#94a3b8" font-size="10.5">• Personal Server :8765</text>
+      <text x="10" y="121" fill="#94a3b8" font-size="10.5">• Kotlin Android App</text>
+      <line x1="10" y1="138" x2="166" y2="138" stroke="#1e293b"/>
+      <text x="10" y="156" fill="#86efac" font-family="ui-monospace, monospace" font-size="9">gui/ + dashboard/</text>
+      <text x="10" y="172" fill="#64748b" font-family="ui-monospace, monospace" font-size="9">personal_server + android</text>
+    </g>
+  </g>
+  <rect x="0.5" y="0.5" width="979" height="279" rx="14" fill="none" stroke="#1e293b"/>
+</svg>
