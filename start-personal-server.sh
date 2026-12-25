@@ -9,4 +9,6 @@ elif [[ -x "venv/bin/python" ]]; then
 else
   PY="python3"
 fi
+# Same shared-key + Tailscale/LAN bind as macOS and Windows launchers.
+source personal_server/key_setup.sh
 exec "$PY" personal_server/server.py "$@"

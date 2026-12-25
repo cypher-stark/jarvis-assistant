@@ -104,6 +104,8 @@ jarvis.bat status             # Windows
 
 **First boot:** opens straight to the setup screen. Nothing secret is in the repo — `config/api_keys.json`, TLS certs, WhatsApp sessions, and OAuth tokens are all gitignored.
 
+Full **Windows / macOS / Linux / Cloud** guide (venv, Tailscale/LAN, shared key, HTTPS, Firebase, CI): **[`SETUP.md`](SETUP.md)**.
+
 ---
 
 ## 📱 Personal Server & Native Android App
@@ -111,21 +113,23 @@ jarvis.bat status             # Windows
 Your own backend + a native Android client — **no QR pairing, no token by default, no Gemini key inside the APK**.
 
 ```bash
-# 1. Start the personal server (Tailscale IP if available, else 127.0.0.1)
+# 1. Start the personal server (Tailscale IP if available, else 0.0.0.0 WITH auto-generated key)
 ./start-personal-server.command   # macOS
 ./start-personal-server.sh        # Linux / macOS
 start-personal-server.bat         # Windows
+# Key is printed on launch and saved to ~/.jarvis/personal_server.key (%USERPROFILE%\.jarvis\ on Windows)
 
-# 2. Point JARVIS's continuum_ask plugin at the same server
+# 2. Point JARVIS's continuum_ask plugin at the same server (sends X-App-Key automatically)
 CONTINUUM_URL=http://127.0.0.1:8765 ./start-jarvis.sh
 # or launch both together:
 JARVIS_PERSONAL_SERVER=1 ./start-jarvis.sh   # Windows: set JARVIS_PERSONAL_SERVER=1 && start-jarvis.bat
 
 # 3. Open android/ in Android Studio and press ▶ Run
-#    In the app's ⚙ settings set Server URL = http://<Host-Tailscale-or-LAN-IP>:8765
+#    In the app's ⚙ set Server URL = http://<Host-Tailscale-or-LAN-IP>:8765
+#    and App key = contents of ~/.jarvis/personal_server.key
 ```
 
-- API contract: `POST /api/assistant/quick` with `{"prompt", "deviceLabel", "thinkingLevel"}` → `{"reply"}`.
+- API contract: `POST /api/assistant/quick` with `{"prompt", "deviceLabel", "thinkingLevel"}` + `X-App-Key` → `{"reply"}` (401 without key; `/health` public).
 - Direct server history (`~/.jarvis/personal_server_history.json`) already syncs Mac JARVIS ↔ Android.
 - Optional Google AI Studio step 3: drop `android/app/google-services.json` into `android/app/` to activate Google Sign-In + Firestore real-time sync, and set `GOOGLE_SERVICE_ACCOUNT_JSON` + `FIRESTORE_UID` on the server for `users/{uid}/messages` sync.
 - Details: `personal_server/README.md` and `android/README.md`.
