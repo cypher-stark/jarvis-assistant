@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>J.A.R.V.I.S. · 3D HUD Orb</title>
+<script type="importmap">
+{
+  "imports": {
+    "three": "/orb/vendor/three/three.module.js",
+    "three/addons/": "/orb/vendor/three/",
+    "three/addons/controls/": "/orb/vendor/three/"
+  }
+}
+</script>
+<style>
+/* The original Sagar Tamang ULTRON Orb, embedded as a transparent HUD element
+   inside JARVIS's native Qt HUD. No extra panels or chrome. */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { height: 100%; width: 100%; background: transparent; overflow: hidden; }
+.orb-root { position: fixed; inset: 0; cursor: grab; }
+.orb-root:active { cursor: grabbing; }
+.orb-root canvas { display: block; }
+.hud-gesture-status {
+  position: fixed; left: 12px; bottom: 10px; z-index: 5;
+  font: 10px "Menlo", monospace; letter-spacing: 0.08em;
+  color: #f4f4f6;
+  background: rgba(35, 36, 40, 0.88);
+  border: 1px solid rgba(185, 187, 196, 0.22);
+  border-radius: 6px;
+  padding: 4px 9px;
+  pointer-events: none; display: none;
+}
+.hud-plan-status {
+  position: fixed; left: 12px; bottom: 36px; z-index: 5;
+  max-width: min(480px, calc(100vw - 24px));
+  font: 10px "Menlo", monospace; letter-spacing: 0.05em;
+  color: #dfe6ff;
+  background: rgba(30, 34, 44, 0.86);
+  border: 1px solid rgba(163, 175, 255, 0.28);
+  border-radius: 6px;
+  padding: 4px 9px;
+  pointer-events: none; display: none; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.orb-controls {
+  position: fixed; right: 12px; bottom: 12px; z-index: 10;
+  display: flex; gap: 6px; flex-wrap: wrap;
+  pointer-events: auto;
+}
+.orb-btn {
+  width: 34px; height: 34px; border-radius: 50%;
+  border: 1px solid rgba(163, 175, 255, 0.35);
+  background: rgba(30, 34, 44, 0.8);
+  color: #dfe6ff; font: 11px "Menlo", monospace;
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+  transition: all 0.15s;
+}
+.orb-btn:hover { background: rgba(163, 175, 255, 0.25); border-color: #a5b4fc; }
+.orb-btn:active { transform: scale(0.92); }
+.orb-btn.active { border-color: #06b6d4; box-shadow: 0 0 12px rgba(6, 182, 212, 0.4); }
+.orb-hint {
+  position: fixed; right: 12px; top: 10px; z-index: 5;
+  font: 10px "Menlo", monospace; color: #94a3b8;
+  background: rgba(15, 23, 42, 0.75); padding: 4px 9px; border-radius: 6px;
+  pointer-events: none; display: none;
+}
+.orb-reticle { display: none; }
+</style>
+</head>
+<body>
+  <div id="orb-root" class="orb-root"></div>
+  <div class="orb-reticle" aria-hidden="true"></div>
+  <div id="gesture-status" class="hud-gesture-status">SHOW HANDS</div>
+  <div id="plan-status" class="hud-plan-status"></div>
+  <div class="orb-controls">
+    <button class="orb-btn" id="orb-wake" title="Wake / Listen">👁</button>
+    <button class="orb-btn" id="orb-mute" title="Mute / Unmute">🔇</button>
+    <button class="orb-btn" id="orb-focus" title="Bring JARVIS to front">🖥</button>
+    <button class="orb-btn" id="orb-reset" title="Reset orb view">↻</button>
+  </div>
+  <div class="orb-hint" id="orb-hint">Pinch + drag: rotate · Two-pinch: zoom · 'g': toggle gestures</div>
+
+<script type="module">
+import { createOrbScene } from "/orb/ultron_scene.js";
+import { HandTracker } from "/orb/ultron_hand_tracker.js";
+
+const MODE_LABEL = { idle: "STANDBY", spin: "SPIN", zoom: "ZOOM" };
+const container = document.getElementById("orb-root");
+const gestStatus = document.getElementById("gesture-status");
+const planStatus = document.getElementById("plan-status");
+let prevState = null;
+const video = document.createElement("video");
+video.muted = true;
+video.playsInline = true;
+const overlay = document.createElement("canvas");
+overlay.width = 208;
+overlay.height = 156;
+
+let scene = null;
+try {
+  scene = createOrbScene(container, { transparent: true });
+} catch (err) {
+  console.error("[HUD Orb] WebGL init failed", err);
+}
+
+// ── Original hand gestures (same MediaPipe tracker as /orb) ─────────────────
+let tracker = null;
+function stopGestures() {
+  tracker?.stop();
+  tracker = null;
+  gestStatus.style.display = "none";
+}
+async function startGestures() {
+  if (tracker) return;
+  const t = new HandTracker(video, overlay, {
+    onRotate: (dt, dp) => scene?.rotateBy(dt, dp),
+    onZoom: (factor) => scene?.zoomBy(factor),
+    onStatus: (s) => {
+      gestStatus.textContent = s.hands > 0
+        ? `${s.hands} HAND${s.hands > 1 ? "S" : ""} · ${MODE_LABEL[s.mode]}`
+        : "SHOW HANDS";
+    },
+  });
+  tracker = t;
+  try {
+    await t.start();
+    gestStatus.style.display = "block";
+    gestStatus.textContent = "SHOW HANDS";
+  } catch (err) {
+    tracker = null;
+    t.stop();
+    console.warn("[HUD Orb] hand gestures unavailable:", err);
+  }
+}
+function toggleGestures() {
+  if (tracker) stopGestures();
+  else void startGestures();
+}
+window.addEventListener("keydown", (e) => {
+  const k = e.key.toLowerCase();
+  if (k === "g") { e.preventDefault(); toggleGestures(); }
+  else if (k === "r") scene?.resetView();
+  else if (k === "+" || k === "=") scene?.zoomIn();
+  else if (k === "-" || k === "_") scene?.zoomOut();
+});
+
+// ── Real JARVIS state + PCM audio over WebSocket ──────────────────────────────
+let authToken = sessionStorage.getItem("jarvis_token") || "";
+let ws = null, wsRetry = 0, wsTimer = null;
+const wsProto = location.protocol === "https:" ? "wss" : "ws";
+
+async function acquireSession() {
+  if (authToken) return true;
+  try {
+    const r = await fetch("/api/local-session", { cache: "no-store" });
+    if (r.ok) {
+      const d = await r.json();
+      if (d.ok && d.token) {
+        authToken = d.token;
+        sessionStorage.setItem("jarvis_token", authToken);
+        return true;
+      }
+    }
+  } catch {}
+  return false;
+}
+
+function setState(state, muted) {
+  const st = String(state || "IDLE").toUpperCase();
+  scene?.setJarvisState(st);
+  scene?.setMuted(muted != null ? !!muted : st === "MUTED");
+  // Pulse orb when JARVIS starts speaking
+  if (st === "SPEAKING" && prevState !== "SPEAKING") {
+    scene?.pulse();
+  }
+  prevState = st;
+}
+
+function connectWs() {
+  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+  ws = new WebSocket(`${wsProto}://${location.host}/ws?token=${encodeURIComponent(authToken)}`);
+  ws.onopen = () => { wsRetry = 0; };
+  ws.onclose = () => {
+    wsTimer = setTimeout(connectWs, Math.min(15000, 1200 * Math.pow(1.6, wsRetry++)));
+  };
+  ws.onmessage = (e) => {
+    let m;
+    try { m = JSON.parse(e.data); } catch { return; }
+    if (m.type === "audio") {
+      scene?.setAudioLevel(Math.max(0, Math.min(1, Number(m.level) || 0)));
+    } else if (m.type === "status" && m.state) {
+      setState(m.state, null);
+    } else if (m.type === "telemetry") {
+      setState(m.state, m.muted);
+    } else if (m.type === "plan") {
+      const steps = Array.isArray(m.steps) ? m.steps : [];
+      if (!steps.length) {
+        planStatus.style.display = "none";
+      } else {
+        const marks = { done: "✓", blocked: "!", active: "›", pending: "·" };
+        planStatus.textContent = `PLAN ${m.done || 0}/${m.total || steps.length}  ` +
+          steps.map((s) => `${marks[s.status] || "·"} ${s.label}`).join("  →  ");
+        planStatus.style.display = "block";
+      }
+    } else if (m.type === "control") {
+      const a = String(m.action || "");
+      if (a === "gestures_start") void startGestures();
+      else if (a === "gestures_stop") stopGestures();
+      else if (a === "gestures_toggle") toggleGestures();
+      else if (a === "full_orb" || a === "reset") scene?.resetView();
+    }
+  };
+}
+
+// ── Orb control buttons ───────────────────────────────────────────
+const btnWake = document.getElementById("orb-wake");
+const btnMute = document.getElementById("orb-mute");
+const btnFocus = document.getElementById("orb-focus");
+const btnReset = document.getElementById("orb-reset");
+const hint = document.getElementById("orb-hint");
+
+function showHint(msg) {
+  hint.textContent = msg;
+  hint.style.display = "block";
+  clearTimeout(showHint._t);
+  showHint._t = setTimeout(() => { hint.style.display = "none"; }, 2500);
+}
+for (const b of [btnWake, btnMute, btnFocus, btnReset]) {
+  b.addEventListener("mouseenter", () => showHint(b.title));
+  b.addEventListener("mouseleave", () => { hint.style.display = "none"; });
+}
+btnWake.addEventListener("click", () => {
+  btnWake.classList.toggle("active");
+  fetch("/api/hud-action", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + authToken },
+    body: JSON.stringify({ action: "wake" }),
+  }).catch(() => {});
+});
+btnMute.addEventListener("click", () => {
+  btnMute.classList.toggle("active");
+  fetch("/api/hud-action", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + authToken },
+    body: JSON.stringify({ action: btnMute.classList.contains("active") ? "mute" : "unmute" }),
+  }).catch(() => {});
+});
+btnFocus.addEventListener("click", () => {
+  fetch("/api/hud-action", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + authToken },
+    body: JSON.stringify({ action: "focus" }),
+  }).catch(() => {});
+  showHint("Bringing JARVIS to front...");
+});
+btnReset.addEventListener("click", () => {
+  scene?.resetView();
+  showHint("Orb view reset.");
+});
+
+void (async () => {
+  if (await acquireSession()) connectWs();
+})();
+</script>
+</body>
+</html>

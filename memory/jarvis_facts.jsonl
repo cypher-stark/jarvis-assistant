@@ -1,0 +1,128 @@
+{"text": "User's name is Mallikarjun Verma.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T03:44:53Z", "quarantine_reason": ""}
+{"text": "User discussed making a GitHub profile impressive.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T03:44:53Z", "quarantine_reason": ""}
+{"text": "User explored options for phone control.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T03:44:53Z", "quarantine_reason": ""}
+{"text": "User searched for Semester-2 curriculum resources.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T03:44:53Z", "quarantine_reason": ""}
+{"text": "wishes / movie_plan: Watching Avengers Doomsday today", "trust": "trusted", "source": "save_memory", "created_at": "2026-12-24T04:02:00Z", "quarantine_reason": ""}
+{"text": "User is experiencing an issue where the assistant cannot hear them when a certain feature is turned on", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T11:23:26Z", "quarantine_reason": ""}
+{"text": "The user is working on a configuration code for noise gate settings, specifically examining `config_manager.py`.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T11:24:01Z", "quarantine_reason": ""}
+{"text": "notes / voice_input_issue_reported: User again reports assistant cannot hear them. Examining potential configuration or hardware issues.", "trust": "trusted", "source": "save_memory", "created_at": "2026-12-24T11:52:37Z", "quarantine_reason": ""}
+{"text": "Planning to integrate Open Jarvis, Open Ultron, and existing code to add features to assistant", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T11:53:28Z", "quarantine_reason": ""}
+{"text": "wishes / communication_goal: Build English communication skills", "trust": "trusted", "source": "save_memory", "created_at": "2026-12-24T11:53:41Z", "quarantine_reason": ""}
+{"text": "User wants to build their English communication skills.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T11:54:01Z", "quarantine_reason": ""}
+{"text": "User believes their English is weak.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T11:54:01Z", "quarantine_reason": ""}
+{"text": "Wants to speak in English to improve grammar", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T11:54:34Z", "quarantine_reason": ""}
+{"text": "Wants grammar and vocabulary corrections when errors occur", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T11:54:34Z", "quarantine_reason": ""}
+{"text": "Is working on building a new feature", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T11:54:34Z", "quarantine_reason": ""}
+{"text": "projects / voice_recognition_feature: Build owner-only voice recognition feature, ignoring background noise and other speakers", "trust": "trusted", "source": "save_memory", "created_at": "2026-12-24T11:56:51Z", "quarantine_reason": ""}
+{"text": "Is working on a voice registration feature and interested in implementing local speaker recognition using Python.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T11:58:26Z", "quarantine_reason": ""}
+{"text": "Wants the system to recognize and respond to their voice specifically, triggered by the phrase \"hey Jarvis\"", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T11:59:56Z", "quarantine_reason": ""}
+{"text": "Wants to be able to authorize up to three specific voices for system interaction", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T11:59:56Z", "quarantine_reason": ""}
+{"text": "Wants to command the system to interact with or ignore friends and colleagues", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T11:59:56Z", "quarantine_reason": ""}
+{"text": "User provided a list of system features and controls like calibration, locks, monitoring, and export options.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T12:01:42Z", "quarantine_reason": ""}
+{"text": "User wants the assistant to be self-aware regarding its limitations and proactive about self-improvement.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T12:02:20Z", "quarantine_reason": ""}
+{"text": "User wants to combined voice commands with a new three-speaker system.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T12:02:20Z", "quarantine_reason": ""}
+{"text": "User is experiencing a technical issue where the voice enrollment process repeats continuously instead of completing normally.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T12:06:44Z", "quarantine_reason": ""}
+{"text": "User wants to give assistant access to all files.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T12:11:11Z", "quarantine_reason": ""}
+{"text": "Name: Malik", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T12:15:57Z", "quarantine_reason": ""}
+{"text": "Preferred name is Mallikarjun Verma", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T12:16:20Z", "quarantine_reason": ""}
+{"text": "Nickname is Mick or Stark", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T12:16:20Z", "quarantine_reason": ""}
+{"text": "The user is undergoing a voice verification process.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T12:16:46Z", "quarantine_reason": ""}
+{"text": "The user's voice has undergone preliminary validation but requires completion of further prompts for permanent registration.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T12:16:46Z", "quarantine_reason": ""}
+{"text": "Prefers to be called Stark", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T12:17:31Z", "quarantine_reason": ""}
+{"text": "User's identity is verified as 'Stark' based on voice.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T12:19:02Z", "quarantine_reason": ""}
+{"text": "Wants to modify 'system lock', 'communication command', 'task and status', 'network' setup", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T12:23:09Z", "quarantine_reason": ""}
+{"text": "Wants to modify 'controls lock', 'look', 'plugins', 'memory'", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T12:23:09Z", "quarantine_reason": ""}
+{"text": "Goals related to reengineering and adding features", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T12:23:09Z", "quarantine_reason": ""}
+{"text": "Goals related to file integration", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T12:23:09Z", "quarantine_reason": ""}
+{"text": "Is curious about whether 'prosecution' is a post held by high-profile advocates or lawyers.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T13:08:30Z", "quarantine_reason": ""}
+{"text": "Is located in or near Noida", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T13:11:10Z", "quarantine_reason": ""}
+{"text": "Wants to connect with good quality people to help achieve goals", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T13:11:10Z", "quarantine_reason": ""}
+{"text": "The user wants the assistant to act with complete awareness of system activities and status.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T14:13:35Z", "quarantine_reason": ""}
+{"text": "वक्ता चाहता है कि सहायक के पास एक ह्यूमनॉइड की तरह पूर्ण आत्म-जागरूकता, सिस्टम सुविधाओं और सेटिंग्स का ज्ञान हो।", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T14:14:30Z", "quarantine_reason": ""}
+{"text": "User wants to begin a background process and have the assistant implement code changes.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T14:15:16Z", "quarantine_reason": ""}
+{"text": "User wants to be notified with the phrase \"Process completed\" upon task completion.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T14:15:16Z", "quarantine_reason": ""}
+{"text": "Uses a Mac", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T14:16:54Z", "quarantine_reason": ""}
+{"text": "User wants to launch the assistant application using fingerprint authentication on their Mac.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T14:17:40Z", "quarantine_reason": ""}
+{"text": "User wants to establish full control over interaction after fingerprint verification.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T14:17:40Z", "quarantine_reason": ""}
+{"text": "user wants the assistant to maintain conversation continuity across internet disconnections and reconnections", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T14:20:29Z", "quarantine_reason": ""}
+{"text": "Previous tasks involved PDF creation and research.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T14:21:10Z", "quarantine_reason": ""}
+{"text": "The user has a current project involving connection handling improvements.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T14:21:10Z", "quarantine_reason": ""}
+{"text": "The user monitors logs for development activity, specifically noting when 'dev_agent' is used or files are integrated.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T14:21:51Z", "quarantine_reason": ""}
+{"text": "The user expects visibility on code changes and their integration in logs.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T14:21:51Z", "quarantine_reason": ""}
+{"text": "The user wants to be shown logs without having to ask explicitly.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T14:22:05Z", "quarantine_reason": ""}
+{"text": "The user received an F grade in basic electronics.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T14:23:01Z", "quarantine_reason": ""}
+{"text": "User is looking to understand basic electronics concepts.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T14:23:16Z", "quarantine_reason": ""}
+{"text": "Has installed and tested various CLI tools like Antigravity, Opencode, Grok, and Codex.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T14:43:17Z", "quarantine_reason": ""}
+{"text": "Has 'agy' (Antigravity CLI), 'aider', 'codex', 'opencode', and 'grok' installed.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T14:43:42Z", "quarantine_reason": ""}
+{"text": "Has files related to 'jrv.ai' and 'airjack'.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T14:43:42Z", "quarantine_reason": ""}
+{"text": "Is asking about the AI pair programming tool Aider", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T14:46:16Z", "quarantine_reason": ""}
+{"text": "The user believes prepared vegetables do not go stale over a day, but other things spoil.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T17:01:05Z", "quarantine_reason": ""}
+{"text": "उपयोगकर्ता की माताजी बाहर रखा हुआ खाना खा लेती हैं और उनकी बात नहीं सुनतीं", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T17:02:11Z", "quarantine_reason": ""}
+{"text": "The user believes eating spoiled vegetables causes food poisoning and stomach gas.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T17:03:45Z", "quarantine_reason": ""}
+{"text": "The user advises their mother against eating spoiled vegetables.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T17:03:45Z", "quarantine_reason": ""}
+{"text": "wants to track personal items by providing data to the assistant", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T17:04:37Z", "quarantine_reason": ""}
+{"text": "plans to ask the assistant to retrieve information about the location of items", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T17:04:37Z", "quarantine_reason": ""}
+{"text": "User is considering trekking to Annapurna Base Camp in Nepal.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T17:06:14Z", "quarantine_reason": ""}
+{"text": "Wants to go on the Annapurna Base Camp trek", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T17:06:42Z", "quarantine_reason": ""}
+{"text": "Family is not allowing them to go on the trek", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T17:06:42Z", "quarantine_reason": ""}
+{"text": "User is considering the Annapurna Base Camp trek.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T17:07:07Z", "quarantine_reason": ""}
+{"text": "User is concerned about safety perspectives, potentially due to family concerns about weather and altitude.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T17:07:07Z", "quarantine_reason": ""}
+{"text": "identity / name: Billu", "trust": "trusted", "source": "save_memory", "created_at": "2026-12-24T17:07:12Z", "quarantine_reason": ""}
+{"text": "User asks to be called 'बिल्लू'", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T17:07:30Z", "quarantine_reason": ""}
+{"text": "User's name is Billu", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T17:07:39Z", "quarantine_reason": ""}
+{"text": "उपयोगकर्ता सस्पेंस में कोई निर्णय नहीं ले पाता है।", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T17:08:10Z", "quarantine_reason": ""}
+{"text": "The user wants to install the AI as a native Android application.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T17:15:32Z", "quarantine_reason": ""}
+{"text": "User intends to run the AI on a laptop with an Intel Core i3-7130U processor.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T17:17:16Z", "quarantine_reason": ""}
+{"text": "The user's father wants to learn about computer programming languages and computer basics.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T17:19:30Z", "quarantine_reason": ""}
+{"text": "identity / language: English", "trust": "trusted", "source": "save_memory", "created_at": "2026-12-24T17:21:46Z", "quarantine_reason": ""}
+{"text": "Prefers to be addressed as 'sir'", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T17:21:53Z", "quarantine_reason": ""}
+{"text": "The user refers to themselves as 'Daddy' when interacting with the assistant.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T17:25:44Z", "quarantine_reason": ""}
+{"text": "Wants to improve English communication skills", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T18:02:28Z", "quarantine_reason": ""}
+{"text": "User wants to stay updated on AI agent advancements.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T18:03:12Z", "quarantine_reason": ""}
+{"text": "User wants to use information about AI agent advancements to update the assistant's capabilities.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T18:03:12Z", "quarantine_reason": ""}
+{"text": "preferences / news_briefing_style: on_demand_only", "trust": "trusted", "source": "save_memory", "created_at": "2026-12-24T18:03:50Z", "quarantine_reason": ""}
+{"text": "User wants AI and tech updates only when explicitly requested, using phrases like \"Hey Jarvis, what kind of update is in there?\". Do not provide proactive briefings.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T18:04:08Z", "quarantine_reason": ""}
+{"text": "User's HUD controls show noise gate is off", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T18:05:02Z", "quarantine_reason": ""}
+{"text": "Uses Nemotron 3.5 Super VLM in open code", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T18:24:54Z", "quarantine_reason": ""}
+{"text": "Experiencing an issue where the model gets stuck in a loop", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T18:24:54Z", "quarantine_reason": ""}
+{"text": "The current code was previously working correctly", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T18:24:54Z", "quarantine_reason": ""}
+{"text": "The user is debugging a build process loop.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T18:26:52Z", "quarantine_reason": ""}
+{"text": "The user is reviewing an audit file containing repeated Hinglish phrases.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T18:26:52Z", "quarantine_reason": ""}
+{"text": "The user prefers to be addressed as 'Daddy'.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T18:26:52Z", "quarantine_reason": ""}
+{"text": "Uses Nemotron for running agent models", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T18:28:10Z", "quarantine_reason": ""}
+{"text": "Problem with Open Code build loop", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T18:28:10Z", "quarantine_reason": ""}
+{"text": "User is working on an 'Open Code build' project.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T18:30:18Z", "quarantine_reason": ""}
+{"text": "Needs to provide project files and a concise summary of the current goal at the start of a new session.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T18:30:48Z", "quarantine_reason": ""}
+{"text": "The user told someone to fix themselves first, and that person is now trying to improve.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T18:33:29Z", "quarantine_reason": ""}
+{"text": "Prefers Touch ID for application authentication", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T18:47:14Z", "quarantine_reason": ""}
+{"text": "Voice Lock is currently active on user's profile", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T18:47:14Z", "quarantine_reason": ""}
+{"text": "The user is named Daddy", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T19:18:23Z", "quarantine_reason": ""}
+{"text": "notes / address_preference: sir", "trust": "trusted", "source": "save_memory", "created_at": "2026-12-24T19:18:48Z", "quarantine_reason": ""}
+{"text": "User identifies as a lover, not a killer.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T20:05:12Z", "quarantine_reason": ""}
+{"text": "User prefers assistant to be cool and frank.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T20:28:46Z", "quarantine_reason": ""}
+{"text": "notes / shutdown_after_restart: true", "trust": "trusted", "source": "save_memory", "created_at": "2026-12-24T20:29:48Z", "quarantine_reason": ""}
+{"text": "User wants the assistant to shut down the Mac upon restarting, specifically after an event called \"restock\"", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T20:29:58Z", "quarantine_reason": ""}
+{"text": "Wants to create a feature that responds to a clap sound", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T20:31:55Z", "quarantine_reason": ""}
+{"text": "identity / name: Daddy", "trust": "trusted", "source": "save_memory", "created_at": "2026-12-24T20:33:01Z", "quarantine_reason": ""}
+{"text": "notes / address_preference: Daddy", "trust": "trusted", "source": "save_memory", "created_at": "2026-12-24T20:33:01Z", "quarantine_reason": ""}
+{"text": "Assistant refers to the user as 'Daddy'", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T20:33:39Z", "quarantine_reason": ""}
+{"text": "identity / name: Malik", "trust": "trusted", "source": "save_memory", "created_at": "2026-12-24T20:33:59Z", "quarantine_reason": ""}
+{"text": "notes / address_preference: malik", "trust": "trusted", "source": "save_memory", "created_at": "2026-12-24T20:33:59Z", "quarantine_reason": ""}
+{"text": "Prefers to be addressed as 'so', 'stark', or 'malik' instead of 'daddy'", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T20:34:10Z", "quarantine_reason": ""}
+{"text": "The user's system is named JARVIS", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T20:34:43Z", "quarantine_reason": ""}
+{"text": "The user's name is Malik.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T20:35:04Z", "quarantine_reason": ""}
+{"text": "Name is Malik", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T20:35:41Z", "quarantine_reason": ""}
+{"text": "Needs to minimize resource usage to keep the Mac responsive for other work", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T20:35:41Z", "quarantine_reason": ""}
+{"text": "User's name is Malik.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-24T20:36:52Z", "quarantine_reason": ""}
+{"text": "User has given the assistant full access permissions", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-25T05:08:17Z", "quarantine_reason": ""}
+{"text": "User has enabled Full Mac control", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-25T05:08:17Z", "quarantine_reason": ""}
+{"text": "A blocker is preventing assistant from having full Mac control", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-25T05:08:17Z", "quarantine_reason": ""}
+{"text": "The user's account has a voice lock security feature.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-25T05:10:05Z", "quarantine_reason": ""}
+{"text": "The user's father interacted with the assistant.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-25T05:10:05Z", "quarantine_reason": ""}
+{"text": "User wants the voice lock to be more precise regarding their voice.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-25T05:10:51Z", "quarantine_reason": ""}
+{"text": "User wants the assistant to speak to them very fluently.", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-25T05:10:51Z", "quarantine_reason": ""}
+{"text": "Architecture has a fixed core, can modify settings but not foundational code parameters like voice lock logic", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-25T05:11:24Z", "quarantine_reason": ""}
+{"text": "Most reliable fix for voice lock is local adjustment through the HUD to update profile data", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-25T05:11:24Z", "quarantine_reason": ""}
+{"text": "wants to move individual HUD controls anywhere on the desktop", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-25T05:20:49Z", "quarantine_reason": ""}
+{"text": "wants an option to cancel in the HUD controls", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-25T05:20:49Z", "quarantine_reason": ""}
+{"text": "User's name is Malik", "trust": "auto", "source": "auto_extract", "created_at": "2026-12-25T06:02:15Z", "quarantine_reason": ""}

@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>JARVIS</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:     #17171a;
+      --card:   #212226;
+      --border: #3a3c47;
+      --accent: #a3afff;
+      --acc-hi: #c7ceff;
+      --adim:   rgba(163,175,255,0.14);
+      --text:   #f4f4f6;
+      --muted:  #8b8e9a;
+      --mono:   'SF Mono', 'Menlo', monospace;
+    }
+    html, body {
+      height: 100%;
+      background:
+        radial-gradient(circle at 50% 35%, rgba(41,151,255,0.11), transparent 46%),
+        var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .card {
+      width: 356px;
+      padding: 40px 32px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      text-align: center;
+      box-shadow: 0 28px 72px rgba(0,0,0,0.58);
+    }
+    .logo {
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: 8px;
+      margin-bottom: 6px;
+    }
+    .logo em { color: var(--accent); font-style: normal; }
+    .sub {
+      font-size: 10.5px;
+      color: var(--acc-hi);
+      letter-spacing: 2.2px;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+    .hint {
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.55;
+      margin-bottom: 24px;
+    }
+    .key-wrap {
+      position: relative;
+      margin-bottom: 14px;
+    }
+    .key-input {
+      width: 100%;
+      padding: 15px 12px;
+      background: #0c0e12;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      color: var(--text);
+      font-size: 28px;
+      font-weight: 600;
+      font-family: var(--mono);
+      text-align: center;
+      letter-spacing: 9px;
+      text-transform: uppercase;
+      outline: none;
+      transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+      caret-color: var(--accent);
+    }
+    .key-input::placeholder {
+      color: rgba(134,139,150,0.45);
+      letter-spacing: 6px;
+      font-size: 18px;
+    }
+    .key-input:focus {
+      border-color: var(--accent);
+      background: var(--adim);
+      box-shadow: 0 0 0 3px rgba(41,151,255,0.22);
+    }
+    .err {
+      font-size: 12px;
+      color: #ff453a;
+      min-height: 18px;
+      margin-bottom: 12px;
+    }
+    .btn {
+      width: 100%;
+      padding: 13px;
+      background: var(--acc-hi);
+      color: #14151a;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.4px;
+      border: none;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+    }
+    .btn:hover  { background: #e6e9ff; color: #14151a; }
+    .btn:active { transform: scale(0.98); }
+    @keyframes shake {
+      0%,100% { transform: translateX(0); }
+      20%,60% { transform: translateX(-7px); }
+      40%,80% { transform: translateX(7px); }
+    }
+    .shake { animation: shake 0.35s ease; }
+    .voice-note {
+      font-size: 10px;
+      color: var(--muted);
+      margin-top: 20px;
+      line-height: 1.6;
+      text-align: left;
+    }
+    .voice-note code {
+      background: rgba(255,255,255,0.07);
+      padding: 1px 4px;
+      border-radius: 3px;
+      font-family: 'Courier New', monospace;
+      font-size: 9px;
+    }
+    #reconnecting {
+      display: none;
+      color: var(--muted);
+      font-size: 12px;
+      margin-bottom: 16px;
+    }
+  </style>
+</head>
+<body>
+  <div class="card" id="card">
+    <div class="logo"><em>J</em>ARVIS</div>
+    <div class="sub">Remote Access</div>
+    <p id="reconnecting">Reconnecting…</p>
+    <p class="hint">Press <strong style="color:var(--text)">Remote Control</strong> in the JARVIS desktop app to get a QR code or session key.</p>
+    <div class="key-wrap">
+      <input class="key-input" id="key" type="text" maxlength="8" inputmode="text"
+             autocomplete="off" autocorrect="off" spellcheck="false"
+             placeholder="· · · · · · · ·">
+    </div>
+    <div class="err" id="err"></div>
+    <button class="btn" onclick="doLogin()">CONNECT</button>
+    <p class="voice-note">
+      🎤 <strong style="color:var(--text)">Voice commands:</strong> open
+      <code>chrome://flags</code> on your phone, search
+      <code>Insecure origins treated as secure</code>, add your JARVIS URL, tap Relaunch.
+    </p>
+  </div>
+
+  <script>
+    // Try auto-reconnect with stored device token (set on first QR login)
+    (async function() {
+      const devTok = localStorage.getItem('jarvis_device_token');
+      if (!devTok) return;
+      document.getElementById('reconnecting').style.display = 'block';
+      try {
+        const r = await fetch('/api/device-login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ device_token: devTok }),
+        });
+        const d = await r.json();
+        if (d.ok && d.token) {
+          sessionStorage.setItem('jarvis_key', d.key);
+          sessionStorage.setItem('jarvis_token', d.token);
+          location.replace('/');
+          return;
+        }
+      } catch (_) {}
+      // Device token rejected (server restarted) — clear it and show normal form
+      localStorage.removeItem('jarvis_device_token');
+      document.getElementById('reconnecting').style.display = 'none';
+    })();
+
+    const inp = document.getElementById('key');
+    inp.focus();
+
+    // The server issues an 8-character pairing code (see dashboard/server.py:
+    // new_key()). This form used to cut off at 6 and auto-submit on the 6th
+    // character, so every legitimate code was rejected after five characters.
+    const KEY_LEN = 8;
+    let busy = false;
+    inp.addEventListener('input', () => {
+      inp.value = inp.value.toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, KEY_LEN);
+      document.getElementById('err').textContent = '';
+      if (inp.value.length === KEY_LEN && !busy) doLogin();
+    });
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !busy) doLogin(); });
+
+    async function doLogin() {
+      const key = inp.value.trim();
+      if (key.length < KEY_LEN) { shake(); return; }
+      busy = true;
+      let data;
+      try {
+        const r = await fetch('/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pin: key })
+        });
+        data = await r.json();
+      } catch (e) {
+        document.getElementById('err').textContent = 'Connection error';
+        busy = false; shake(); return;
+      }
+      if (data.ok && data.token) {
+        sessionStorage.setItem('jarvis_key', key);
+        sessionStorage.setItem('jarvis_token', data.token);
+        location.href = '/';
+      } else {
+        inp.value = '';
+        inp.focus();
+        document.getElementById('err').textContent = data.error || 'Invalid or expired key';
+        busy = false; shake();
+      }
+    }
+
+    function shake() {
+      const c = document.getElementById('card');
+      c.classList.remove('shake');
+      void c.offsetWidth;
+      c.classList.add('shake');
+    }
+  </script>
+</body>
+</html>

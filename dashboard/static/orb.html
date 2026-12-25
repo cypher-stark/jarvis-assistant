@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>J.A.R.V.I.S. · 3D Orb</title>
+<script type="importmap">
+{
+  "imports": {
+    "three": "/orb/vendor/three/three.module.js",
+    "three/addons/": "/orb/vendor/three/",
+    "three/addons/controls/": "/orb/vendor/three/"
+  }
+}
+</script>
+<style>
+/* Original ULTRON Orb UI stylesheet — Sagar Tamang (MIT License, 2026) */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: #000;
+  overflow: hidden;
+  font-family: "Courier New", monospace;
+}
+
+.orb-root {
+  position: fixed;
+  inset: 0;
+  cursor: grab;
+}
+
+.orb-root:active {
+  cursor: grabbing;
+}
+
+.orb-root canvas {
+  display: block;
+}
+
+/* Film grain overlay */
+.overlay-grain {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+  opacity: 0.06;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 150px;
+  mix-blend-mode: screen;
+}
+
+/* Scanline overlay */
+.overlay-scanlines {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 11;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 2px,
+    rgba(0, 0, 0, 0.15) 2px,
+    rgba(0, 0, 0, 0.15) 4px
+  );
+  opacity: 0.3;
+}
+
+/* Vignette */
+.overlay-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 40%,
+    rgba(0, 0, 0, 0.7) 100%
+  );
+}
+
+/* ——— HUD ——— */
+.hud {
+  position: fixed;
+  z-index: 20;
+  color: #ffaa30;
+  font-family: "Courier New", monospace;
+  user-select: none;
+}
+
+.hud-controls {
+  bottom: 24px;
+  right: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.hud-btn {
+  min-width: 44px;
+  height: 44px;
+  padding: 0 12px;
+  background: rgba(20, 10, 0, 0.55);
+  border: 1px solid rgba(255, 170, 48, 0.45);
+  border-radius: 4px;
+  color: #ffaa30;
+  font-family: "Courier New", monospace;
+  font-size: 15px;
+  font-weight: bold;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  backdrop-filter: blur(2px);
+  text-shadow: 0 0 6px rgba(255, 170, 48, 0.7);
+  box-shadow: 0 0 12px rgba(255, 140, 20, 0.12) inset;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.hud-btn:hover {
+  background: rgba(60, 30, 0, 0.7);
+  border-color: rgba(255, 200, 100, 0.9);
+  box-shadow:
+    0 0 14px rgba(255, 150, 30, 0.35),
+    0 0 12px rgba(255, 140, 20, 0.2) inset;
+}
+
+.hud-btn:active {
+  background: rgba(90, 45, 0, 0.8);
+}
+
+.hud-btn[aria-pressed="true"] {
+  background: rgba(120, 60, 0, 0.6);
+  border-color: #ffcc66;
+  color: #ffcc66;
+}
+
+.hud-row {
+  display: flex;
+  gap: 8px;
+}
+
+.hud-hint {
+  bottom: 24px;
+  left: 24px;
+  font-size: 11px;
+  line-height: 1.7;
+  letter-spacing: 0.1em;
+  opacity: 0.55;
+  text-shadow: 0 0 8px rgba(255, 170, 48, 0.6);
+  pointer-events: none;
+}
+
+.hud-hint .key {
+  display: inline-block;
+  padding: 0 4px;
+  border: 1px solid rgba(255, 170, 48, 0.5);
+  border-radius: 3px;
+  margin-right: 4px;
+  font-size: 10px;
+}
+
+.hud-title {
+  top: 24px;
+  left: 24px;
+  font-size: 13px;
+  letter-spacing: 0.35em;
+  opacity: 0.7;
+  text-shadow: 0 0 10px rgba(255, 170, 48, 0.8);
+  pointer-events: none;
+}
+
+.hud-title::after {
+  content: "";
+  display: block;
+  margin-top: 6px;
+  width: 120px;
+  height: 1px;
+  background: linear-gradient(to right, rgba(255, 170, 48, 0.8), transparent);
+}
+
+.hud-error {
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  color: #ff5533;
+  text-shadow: 0 0 8px rgba(255, 60, 30, 0.7);
+}
+
+/* ——— Camera preview panel ——— */
+.camera-panel {
+  position: relative;
+  width: 208px;
+  height: 156px;
+  display: none;
+  border: 1px solid rgba(255, 170, 48, 0.45);
+  border-radius: 4px;
+  overflow: hidden;
+  background: #0a0500;
+  box-shadow: 0 0 16px rgba(255, 140, 20, 0.15);
+}
+
+.camera-panel.visible {
+  display: block;
+}
+
+.camera-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1); /* mirror so it behaves like a mirror */
+  filter: sepia(1) hue-rotate(-15deg) saturate(2.2) brightness(0.75)
+    contrast(1.15);
+  opacity: 0.85;
+}
+
+.camera-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.camera-status {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 3px 6px;
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  color: #ffcc66;
+  background: rgba(10, 5, 0, 0.65);
+  text-shadow: 0 0 6px rgba(255, 170, 48, 0.8);
+}
+
+@media (max-width: 600px) {
+  .hud-hint {
+    display: none;
+  }
+}
+</style>
+</head>
+<body>
+  <div id="orb-root" class="orb-root"></div>
+
+  <div class="overlay-vignette"></div>
+  <div class="overlay-grain"></div>
+  <div class="overlay-scanlines"></div>
+
+  <div class="hud hud-title">J.A.R.V.I.S.</div>
+
+  <div class="hud hud-hint">
+    <div>
+      <span class="key">DRAG</span> spin&nbsp;&nbsp;
+      <span class="key">SCROLL</span> zoom
+    </div>
+    <div id="hint-row">
+      <span class="key">G</span> hand gestures&nbsp;&nbsp;
+      <span class="key">R</span> reset&nbsp;&nbsp;
+      <span class="key">+/−</span> zoom
+    </div>
+    <div id="jarvis-status">DESKTOP · LINKING</div>
+  </div>
+
+  <div class="hud hud-controls">
+    <div id="camera-panel" class="camera-panel">
+      <video id="camera-video" muted playsinline class="camera-video"></video>
+      <canvas id="camera-overlay" width="208" height="156" class="camera-overlay"></canvas>
+      <div id="camera-status" class="camera-status">SHOW HANDS</div>
+    </div>
+
+    <div id="hud-error" class="hud-error"></div>
+
+    <div class="hud-row">
+      <button id="gest-btn" type="button" class="hud-btn" aria-pressed="false">GESTURES OFF</button>
+    </div>
+    <div class="hud-row">
+      <button id="zoom-in" type="button" class="hud-btn" aria-label="Zoom in">+</button>
+      <button id="zoom-out" type="button" class="hud-btn" aria-label="Zoom out">−</button>
+      <button id="reset-view" type="button" class="hud-btn">RESET</button>
+    </div>
+  </div>
+
+<script type="module">
+// Exact original ULTRON Orb UI from SAGAR-TAMANG/ultron-by-sagar-builds (MIT):
+//   lib/orbScene.ts     -> /orb/ultron_scene.js
+//   lib/handTracker.ts  -> /orb/ultron_hand_tracker.js
+//   components/JarvisOrb.tsx + app/globals.css -> this file
+// Only addition: a transparent bridge to the running JARVIS desktop session
+// (same microphone, wake word, Gemini Live session, state and audio feed).
+import { createOrbScene } from "/orb/ultron_scene.js";
+import { HandTracker } from "/orb/ultron_hand_tracker.js";
+
+const MODE_LABEL = { idle: "STANDBY", spin: "SPIN", zoom: "ZOOM" };
+
+const container = document.getElementById("orb-root");
+const video = document.getElementById("camera-video");
+const overlay = document.getElementById("camera-overlay");
+const cameraPanel = document.getElementById("camera-panel");
+const cameraStatus = document.getElementById("camera-status");
+const gestBtn = document.getElementById("gest-btn");
+const errEl = document.getElementById("hud-error");
+const hintRow = document.getElementById("hint-row");
+const statusEl = document.getElementById("jarvis-status");
+
+let scene = null;
+let tracker = null;
+let camera = "off";
+let cameraOn = false;
+
+function showError(text) {
+  errEl.textContent = text || "";
+}
+
+try {
+  scene = createOrbScene(container);
+} catch (err) {
+  showError("WEBGL INIT FAILED");
+  console.error(err);
+}
+
+function stopGestures() {
+  tracker?.stop();
+  tracker = null;
+  camera = "off";
+  cameraOn = false;
+  cameraPanel.classList.remove("visible");
+  gestBtn.setAttribute("aria-pressed", "false");
+  gestBtn.disabled = false;
+  gestBtn.textContent = "GESTURES OFF";
+  cameraStatus.textContent = "SHOW HANDS";
+  hintRow.innerHTML =
+    '<span class="key">G</span> hand gestures&nbsp;&nbsp;' +
+    '<span class="key">R</span> reset&nbsp;&nbsp;' +
+    '<span class="key">+/−</span> zoom';
+}
+
+async function startGestures() {
+  if (tracker) return;
+  camera = "starting";
+  showError("");
+  gestBtn.disabled = true;
+  gestBtn.textContent = "INITIALIZING…";
+
+  const t = new HandTracker(video, overlay, {
+    onRotate: (dt, dp) => scene?.rotateBy(dt, dp),
+    onZoom: (factor) => scene?.zoomBy(factor),
+    onStatus: (s) => {
+      cameraStatus.textContent = s.hands > 0
+        ? `${s.hands} HAND${s.hands > 1 ? "S" : ""} · ${MODE_LABEL[s.mode]}`
+        : "SHOW HANDS";
+    },
+  });
+  tracker = t;
+  try {
+    await t.start();
+    camera = "on";
+    cameraOn = true;
+    cameraPanel.classList.add("visible");
+    gestBtn.setAttribute("aria-pressed", "true");
+    gestBtn.textContent = "GESTURES ON";
+    hintRow.innerHTML =
+      '<span class="key">PINCH + MOVE</span> spin&nbsp;&nbsp;' +
+      '<span class="key">PINCH BOTH HANDS ± SPREAD</span> zoom';
+  } catch (err) {
+    tracker = null;
+    t.stop();
+    camera = "error";
+    showError(err instanceof DOMException && err.name === "NotAllowedError"
+      ? "CAMERA ACCESS DENIED" : "TRACKING INIT FAILED");
+    gestBtn.textContent = "GESTURES OFF";
+  }
+  gestBtn.disabled = false;
+}
+
+function toggleGestures() {
+  if (tracker) stopGestures();
+  else void startGestures();
+}
+
+gestBtn.addEventListener("click", toggleGestures);
+document.getElementById("zoom-in").addEventListener("click", () => scene?.zoomIn());
+document.getElementById("zoom-out").addEventListener("click", () => scene?.zoomOut());
+document.getElementById("reset-view").addEventListener("click", () => scene?.resetView());
+
+// ── JARVIS desktop bridge (passcode-free on loopback; no extra HUD panels) ────
+let authToken = sessionStorage.getItem("jarvis_token") || "";
+let ws = null, wsRetry = 0, wsTimer = null;
+const wsProto = location.protocol === "https:" ? "wss" : "ws";
+
+async function acquireSession(force = false) {
+  if (!force && authToken) return true;
+  try {
+    const r = await fetch("/api/local-session", { cache: "no-store" });
+    if (r.ok) {
+      const d = await r.json();
+      if (d.ok && d.token) {
+        authToken = d.token;
+        sessionStorage.setItem("jarvis_token", authToken);
+        sessionStorage.setItem("jarvis_key", d.key || "");
+        return true;
+      }
+    }
+    if (r.status === 403) { location.replace("/login"); return false; }
+  } catch {}
+  if (!authToken) { location.replace("/login"); return false; }
+  return true;
+}
+
+async function hudAction(action) {
+  try {
+    if (!await acquireSession()) return;
+    await fetch("/api/hud-action", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + authToken },
+      body: JSON.stringify({ action }),
+    });
+  } catch {}
+}
+
+function setStatus(text) {
+  statusEl.textContent = text;
+}
+
+function connectWs() {
+  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+  ws = new WebSocket(`${wsProto}://${location.host}/ws?token=${encodeURIComponent(authToken)}`);
+  ws.onopen = () => {
+    wsRetry = 0;
+    setStatus("DESKTOP · LIVE");
+  };
+  ws.onclose = () => {
+    setStatus("DESKTOP · RECONNECTING");
+    wsTimer = setTimeout(connectWs, Math.min(15000, 1200 * Math.pow(1.6, wsRetry++)));
+  };
+  ws.onmessage = (e) => {
+    let m;
+    try { m = JSON.parse(e.data); } catch { return; }
+    if (m.type === "audio") {
+      scene?.setAudioLevel(Math.max(0, Math.min(1, Number(m.level) || 0)));
+      return;
+    }
+    if (m.type === "status" && m.state) {
+      setStatus("DESKTOP · " + String(m.state).toUpperCase());
+      return;
+    }
+    if (m.type === "telemetry") {
+      if (m.state) setStatus("DESKTOP · " + String(m.state).toUpperCase() + (m.muted ? " · MUTED" : ""));
+      else if (m.muted != null) setStatus("DESKTOP · " + (m.muted ? "MUTED" : "LIVE"));
+    }
+  };
+}
+
+let pttHeld = false;
+function pttStart() {
+  if (pttHeld) return;
+  pttHeld = true;
+  hudAction("ptt_start");
+}
+function pttEnd() {
+  if (!pttHeld) return;
+  pttHeld = false;
+  hudAction("ptt_end");
+}
+
+window.addEventListener("keydown", (e) => {
+  // Original Ultron keyboard controls
+  switch (e.key) {
+    case "+":
+    case "=":
+      scene?.zoomIn();
+      return;
+    case "-":
+    case "_":
+      scene?.zoomOut();
+      return;
+    case "r":
+    case "R":
+      scene?.resetView();
+      return;
+    case "g":
+    case "G":
+      toggleGestures();
+      return;
+  }
+  // JARVIS desktop voice controls (no extra buttons on the original HUD)
+  if (e.repeat) return;
+  if (e.code === "Space") { e.preventDefault(); pttStart(); return; }
+  const k = e.key.toLowerCase();
+  if (k === "w") hudAction(e.shiftKey ? "toggle_wake_word" : "wake");
+  else if (k === "m") hudAction("toggle_mute");
+  else if (k === "f") hudAction("focus");
+});
+window.addEventListener("keyup", (e) => {
+  if (e.code === "Space") { e.preventDefault(); pttEnd(); }
+});
+window.addEventListener("blur", pttEnd);
+
+void (async () => {
+  if (await acquireSession()) connectWs();
+})();
+</script>
+</body>
+</html>

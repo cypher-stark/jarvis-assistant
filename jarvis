@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# J.A.R.V.I.S. Terminal — always reachable, even when the desktop HUD is stuck.
+SOURCE="${BASH_SOURCE[0]}"
+while [[ -L "$SOURCE" ]]; do
+  LINK="$(readlink "$SOURCE")"
+  [[ "$LINK" == /* ]] && SOURCE="$LINK" || SOURCE="$(dirname "$SOURCE")/$LINK"
+done
+DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+if [[ -x "$DIR/.venv/bin/python" ]]; then
+  exec "$DIR/.venv/bin/python" "$DIR/jarvis_cli.py" "$@"
+fi
+exec python3 "$DIR/jarvis_cli.py" "$@"

@@ -1,0 +1,150 @@
+# JARVIS — Personal AI Assistant
+
+A real-time voice AI that hears, speaks, sees, and controls your computer. Built on Gemini Live for native audio streaming, with a native Qt HUD, 3D Ultron orb, face/hand tracking, plugins, memory, and full system control — on Windows, macOS, and Linux.
+
+---
+
+## ✨ What's New in This Build
+
+| Area | Highlights |
+|------|------------|
+| **Right tool, measured** | 99–100 % tool accuracy on 110 real requests across 7 languages, with or without 28 extra plugins |
+| **Windows by name** | Minimise, maximise, snap, focus, move to another monitor, adjust volume — on the **named app's** own windows, never the assistant's |
+| **Living HUD** | Arc Core centrepiece, numbered panels, round-button dock, one pop-up at a time, live theming |
+| **Appearance panel** | Centre, colour, background, motion, glow, glass, parallax, scanlines — applied live and saved |
+| **Plugins unchanged** | Drop a `.py` into `plugins/` and it loads as-is |
+| **Face Lock & PIN** | Locks the computer until it sees you; PIN kept as a salted hash only |
+| **Real weather** | MET Norway numbers for any place, not a search page |
+| **Background tasks** | Checkpointed, resumable, voice-steerable long work beside the conversation |
+| **Deep research** | Plans, investigates, reviews, writes, and **verifies every quote in code** |
+| **Routines** | Once, weekly, monthly, every N minutes, at start-up or after quiet spells |
+| **Quiet hours** | Nothing unprompted speaks during your set window |
+| **Command-center HUD** | Glass panels, ring gauges, network sparkline, transcript log, TASKS/ROUTINES panel |
+| **3D Reactor + Holographic Avatar** | Software-drawn, ~5 ms/frame, real lip-sync from formants + transcript |
+| **Push-to-talk** | Hold Ctrl+Space, mic opens globally |
+| **Self-echo guard** | Never answers its own last sentence |
+| **Runtime self-knowledge** | Name, OS, abilities, and limits generated live each session |
+| **Wake word** | Local "Hey Jarvis" detection, sleeps until called |
+| **Instant acknowledgment** | Short context-aware reply in your language the instant a task starts |
+| **Faster Live engine** | Gemini 3.1 Flash Live, ~2× faster time-to-first-word |
+| **Self-describing skills** | Every skill declares its own `TOOL` dict, auto-discovered at launch |
+| **Recallable memory** | No size limit; prompt carries what fits, rest looked up on demand |
+| **Memory panel** | See every fact stored about you, when learned, delete in one click |
+| **Undo** | Take back files moved, renamed, created, written, and settings changed |
+| **Real confirmation** | Shutdown, restart, WiFi wait for **your** button press |
+| **Audio device picker** | Choose mic/speakers by name, filtered to what your OS shows |
+| **Session continuity** | Dropped connection, voice change, or device change doesn't wipe conversation |
+| **Plugin system** | Single `.py` file in `plugins/` — JARVIS learns a new skill on next launch |
+| **Video on HUD** | YouTube, local file, or any URL where the avatar sits |
+| **Model ladder** | Every Gemini model the key can reach, stepped in order on quota/timeout/outage |
+| **Choose your engine** | Gemini Live, or your own STT + LLM + TTS — picked in the UI |
+| **Local & third-party models** | Ollama · LM Studio · llama.cpp · vLLM · OpenAI · Groq · DeepSeek · Mistral · xAI · OpenRouter |
+| **Local speech** | Whisper (hearing) + Piper (speaking), ~50 languages, entirely offline |
+| **Voice follows you** | Whisper detects language; answer comes back in that language's voice |
+| **Reasoning stays private** | `thinking` blocks from qwen3, deepseek-r1 and distills never read aloud |
+| **ElevenLabs voice** | One voice, every language, streamed |
+| **Tool budget** | Core-first by count and size; local models get a budget, Gemini doesn't |
+| **Real-time voice** | Ultra-low latency via Gemini Live API |
+| **Live theming** | Recolour the entire HUD from a hue wheel or hex |
+| **Reactive HUD** | Waveform pulses to real audio |
+| **Voice picker** | 5 native Gemini voices, switch live from the UI |
+| **Unlimited sessions** | Sliding-window context compression |
+| **System control** | Launch apps, volume/brightness, WiFi, shortcuts, power — by voice |
+| **Autonomous tasks** | High-level planning for multi-step goals via agent mode |
+| **Visual awareness** | Screen capture and webcam vision into your Gemini session |
+| **Persistent memory** | Remembers projects, preferences, personal context across sessions |
+| **Hybrid input** | Seamlessly switch keyboard typing and voice commands |
+| **Opening briefing** | Greets, reads time, recaps last time, fetches news |
+| **Check-ins** | Time- and context-aware after quiet spells |
+| **Session memory** | Summarises each conversation, mentions it next morning |
+| **Background monitoring** | Topic watching, checks headlines once a day |
+| **Hardware monitoring** | CPU, RAM, GPU, temperature telemetry with localized voice alerts |
+| **Weather report** | Live weather for your city, personalized from memory |
+| **Dynamic content panel** | Scrollable web results, news, and search data |
+| **Multi-mode web search** | `news` / `research` / `price` / `compare` / `search` |
+| **Smart reminders** | OS-native scheduled notifications, spoken at the moment |
+| **File processor** | Read, summarize, answer questions about local files |
+| **Browser control** | Open URLs, navigate tabs, interact by voice |
+| **Send message** | WhatsApp, Telegram, and more by voice |
+| **Desktop control** | Taskbar, window management, desktop operations |
+| **Remote dashboard** | Control from your phone via QR code pairing |
+| **Auto-start on boot** | Registry / LaunchAgent / .desktop |
+| **Clipboard intelligence** | Copy → floating panel: Translate / Summarise / Explain / Fix |
+| **It says what it checked** | `done` / `unverified` / `failed` / `ask` / `started` — never speaks an unconfirmed success |
+| **Close an app by name** | Matches running processes, asks politely, never targets the assistant |
+| **Raise, don't duplicate** | Brings an already-running app's window to the front |
+| **Untrusted content boundary** | Web pages/documents reach the model wrapped as data, reported not obeyed |
+| **Platform honesty** | Says what this session won't let it do instead of narrating a click that never happened |
+| **Per-device volume** | Slider belongs to the speaker you picked |
+| **Prove it hears you** | TEST button with a live meter |
+| **Assistant customization** | Change name, your name, voice, colour from the UI |
+
+---
+
+## 🚀 Quick Start
+
+```bash
+# Clone
+git clone https://github.com/arjuna02-cypher/jarvis-assistant.git
+cd jarvis-assistant
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Add your Gemini API key to config/api_keys.json (never committed)
+# Then launch:
+./start-jarvis.command
+```
+
+**First boot:** opens straight to the setup screen. Nothing secret is in the repo — `config/api_keys.json`, TLS certs, WhatsApp sessions, and OAuth tokens are all gitignored.
+
+---
+
+## 📁 Project Structure
+
+```
+jarvis-assistant/
+├── main.py              # Asyncio voice session entry point
+├── jarvis_cli.py        # CLI entry point
+├── ui.py                # JarvisUI + re-exports
+├── gui/                 # Qt HUD (window, widgets, overlays, theme, style, hud)
+├── actions/             # Worker-thread tools (browser, file, CLI, etc.)
+├── plugins/             # Drop-in .py plugins (auto-discovered)
+├── skills/              # Desktop skill cards
+├── core/                # Gemini bridge, tasks, plugins, wake word, etc.
+├── dashboard/           # Web dashboard server + static assets
+├── memory/              # Local memory, facts, routines, tasks
+├── config/              # API keys, certs (gitignored — never committed)
+├── tests/               # Test suite
+├── readme.md            # This file
+└── AGENTS.md            # Rules for coding agents working on JARVIS
+```
+
+---
+
+## 🔒 Security
+
+- Secrets never committed: `.gitignore` blocks `config/api_keys.json`, `config/certs/`, `**/token*.json`, `**/client_secret*.json`, `.env*`
+- Dashboard binds to Tailscale IP or `127.0.0.1` — never `0.0.0.0` by default
+- Security headers: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Cache-Control: no-store`
+- Untrusted content wrapped as data — instructions inside pages are reported, not obeyed
+- Irreversible actions (shutdown, restart, WiFi) require your button press
+
+---
+
+## 🛠️ Tech Stack
+
+- **Voice:** Gemini Live API (real-time), Whisper + Piper (local offline)
+- **UI:** PyQt6 Qt HUD + Three.js 3D orb (WebEngine)
+- **Language:** Python 3
+- **Platform:** Windows, macOS, Linux
+
+---
+
+## 📄 License
+
+See `LICENSE` (restored in this build).
+
+---
+
+Built with ❤️ for total digital autonomy. Zero subscriptions.

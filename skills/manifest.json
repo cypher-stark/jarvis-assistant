@@ -1,0 +1,13 @@
+{
+  "skills": [
+    {
+      "id": "system_console",
+      "name": "JARVIS SHELL",
+      "icon": "⌘",
+      "description": "Quick command palette for status, heal, compile and live CLI",
+      "kind": "module",
+      "entry": "system_console/panel.js",
+      "pinned": false
+    }
+  ]
+}

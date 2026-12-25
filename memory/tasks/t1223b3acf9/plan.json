@@ -1,0 +1,35 @@
+{
+ "goal": "Research the JARVIS terminal link system and what it specifically does.",
+ "language": "English",
+ "complete": "An overview of the JARVIS terminal link system, its definition, core functionality, technical specifications, and what it specifically does.",
+ "subqs": [
+  {
+   "id": 1,
+   "q": "What is the JARVIS terminal link system?",
+   "queries": [
+    "JARVIS terminal link system",
+    "JARVIS terminal link"
+   ],
+   "status": "pending",
+   "rounds": 0,
+   "summary": "",
+   "confidence": "",
+   "nudged": false,
+   "gap": false
+  },
+  {
+   "id": 2,
+   "q": "What does the JARVIS terminal link system specifically do?",
+   "queries": [
+    "JARVIS terminal link system functionality",
+    "what does JARVIS terminal link do"
+   ],
+   "status": "pending",
+   "rounds": 0,
+   "summary": "",
+   "confidence": "",
+   "nudged": false,
+   "gap": false
+  }
+ ]
+}

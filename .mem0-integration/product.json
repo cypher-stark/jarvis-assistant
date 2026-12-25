@@ -1,0 +1,10 @@
+{
+  "product": "platform",
+  "language": "python",
+  "mem0_version": "mem0ai>=2.0.0,<3.0.0",
+  "write_site": "main.py:1630",
+  "read_site": "main.py:1649",
+  "plugin_site": "plugins/mem0_memory.py",
+  "feature_flag": "MEM0_ENABLED",
+  "preferred_site": "memory/mem0_adapter.py"
+}

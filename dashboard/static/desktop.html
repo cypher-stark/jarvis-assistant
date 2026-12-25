@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>J.A.R.V.I.S. · Orb + Conversation + Terminal</title>
+<script type="importmap">
+{
+  "imports": {
+    "three": "/orb/vendor/three/three.module.js",
+    "three/addons/": "/orb/vendor/three/",
+    "three/addons/controls/": "/orb/vendor/three/"
+  }
+}
+</script>
+<style id="orb-original">
+/* Original ULTRON Orb UI stylesheet — Sagar Tamang (MIT License, 2026) */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { height: 100%; }
+body { background: #000; overflow: hidden; font-family: "Courier New", monospace; }
+.orb-root { position: fixed; inset: 0; cursor: grab; }
+.orb-root:active { cursor: grabbing; }
+.orb-root canvas { display: block; }
+.overlay-grain {
+  position: fixed; inset: 0; pointer-events: none; z-index: 10; opacity: 0.06;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 150px; mix-blend-mode: screen;
+}
+.overlay-scanlines {
+  position: fixed; inset: 0; pointer-events: none; z-index: 11;
+  background: repeating-linear-gradient(to bottom, transparent 0px, transparent 2px,
+    rgba(0, 0, 0, 0.15) 2px, rgba(0, 0, 0, 0.15) 4px); opacity: 0.3;
+}
+.overlay-vignette {
+  position: fixed; inset: 0; pointer-events: none; z-index: 9;
+  background: radial-gradient(ellipse at center, transparent 40%, rgba(0, 0, 0, 0.7) 100%);
+}
+.hud { position: fixed; z-index: 20; color: #ffaa30; font-family: "Courier New", monospace; user-select: none; }
+.hud-controls { bottom: 24px; right: 24px; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+.hud-btn {
+  min-width: 44px; height: 44px; padding: 0 12px;
+  background: rgba(20, 10, 0, 0.55); border: 1px solid rgba(255, 170, 48, 0.45);
+  border-radius: 4px; color: #ffaa30; font-family: "Courier New", monospace;
+  font-size: 15px; font-weight: bold; letter-spacing: 0.08em; cursor: pointer;
+  backdrop-filter: blur(2px); text-shadow: 0 0 6px rgba(255, 170, 48, 0.7);
+  box-shadow: 0 0 12px rgba(255, 140, 20, 0.12) inset;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.hud-btn:hover {
+  background: rgba(60, 30, 0, 0.7); border-color: rgba(255, 200, 100, 0.9);
+  box-shadow: 0 0 14px rgba(255, 150, 30, 0.35), 0 0 12px rgba(255, 140, 20, 0.2) inset;
+}
+.hud-btn:active { background: rgba(90, 45, 0, 0.8); }
+.hud-btn[aria-pressed="true"] { background: rgba(120, 60, 0, 0.6); border-color: #ffcc66; color: #ffcc66; }
+.hud-row { display: flex; gap: 8px; }
+.hud-hint {
+  bottom: 24px; left: 24px; font-size: 11px; line-height: 1.7; letter-spacing: 0.1em;
+  opacity: 0.55; text-shadow: 0 0 8px rgba(255, 170, 48, 0.6); pointer-events: none;
+}
+.hud-hint .key {
+  display: inline-block; padding: 0 4px; border: 1px solid rgba(255, 170, 48, 0.5);
+  border-radius: 3px; margin-right: 4px; font-size: 10px;
+}
+.hud-title {
+  top: 24px; left: 24px; font-size: 13px; letter-spacing: 0.35em; opacity: 0.7;
+  text-shadow: 0 0 10px rgba(255, 170, 48, 0.8); pointer-events: none;
+}
+.hud-title::after {
+  content: ""; display: block; margin-top: 6px; width: 120px; height: 1px;
+  background: linear-gradient(to right, rgba(255, 170, 48, 0.8), transparent);
+}
+.hud-error { font-size: 11px; letter-spacing: 0.15em; color: #ff5533; text-shadow: 0 0 8px rgba(255, 60, 30, 0.7); }
+.camera-panel {
+  position: relative; width: 208px; height: 156px; display: none;
+  border: 1px solid rgba(255, 170, 48, 0.45); border-radius: 4px; overflow: hidden;
+  background: #0a0500; box-shadow: 0 0 16px rgba(255, 140, 20, 0.15);
+}
+.camera-panel.visible { display: block; }
+.camera-video {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  transform: scaleX(-1); filter: sepia(1) hue-rotate(-15deg) saturate(2.2) brightness(0.75) contrast(1.15); opacity: 0.85;
+}
+.camera-overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
+.camera-status {
+  position: absolute; bottom: 0; left: 0; right: 0; padding: 3px 6px; font-size: 10px;
+  letter-spacing: 0.15em; color: #ffcc66; background: rgba(10, 5, 0, 0.65); text-shadow: 0 0 6px rgba(255, 170, 48, 0.8);
+}
+@media (max-width: 600px) { .hud-hint { display: none; } }
+</style>
+<style id="app-original">
+/* Original JARVIS Dashboard stylesheet (dashboard/static/app.html) */
+#jarvis-panel {
+  --bg: #070402; --surface: rgba(255,140,40,0.05); --border: rgba(255,130,30,0.2);
+  --accent: #ff6a00; --adim: rgba(255,106,0,0.16);
+  --text: #fff3e6; --muted: #b88966; --green: #22c55e; --gdim: rgba(34,197,94,0.14);
+  color: var(--text); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+#jarvis-panel header {
+  flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 12px 16px;
+  border-bottom: 1px solid var(--border); background: rgba(7,4,2,0.95);
+}
+#jarvis-panel .logo { font-size: 15px; font-weight: 700; letter-spacing: 6px; }
+#jarvis-panel .logo em { color: var(--accent); font-style: normal; }
+#jarvis-panel .pill {
+  display: flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 99px;
+  background: var(--surface); border: 1px solid var(--border); font-size: 10px;
+  font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted);
+}
+#jarvis-panel .pill.on { background: var(--gdim); border-color: rgba(34,197,94,0.3); color: var(--green); }
+#jarvis-panel .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+#jarvis-panel .pill.on .dot { background: var(--green); animation: blink 2s infinite; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.4} }
+#jarvis-panel .spacer { flex: 1; }
+#jarvis-panel main {
+  flex: 1; overflow-y: auto; padding: 14px 16px 8px; display: flex; flex-direction: column; gap: 10px;
+}
+#jarvis-panel main::-webkit-scrollbar { width: 3px; }
+#jarvis-panel main::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+#jarvis-panel .msg { max-width: 86%; padding: 10px 14px; border-radius: 14px; font-size: 13px; line-height: 1.55; animation: pop 0.18s ease; white-space: pre-wrap; word-break: break-word; }
+@keyframes pop { from { opacity:0; transform:translateY(4px); } }
+#jarvis-panel .msg-j { align-self: flex-start; background: var(--adim); border: 1px solid rgba(255,106,0,0.26); border-bottom-left-radius: 4px; }
+#jarvis-panel .msg-u { align-self: flex-end; background: var(--surface); border: 1px solid var(--border); border-bottom-right-radius: 4px; }
+#jarvis-panel .msg-sys { align-self: center; font-size: 11px; color: var(--muted); padding: 2px 0; background: transparent; border: none; letter-spacing: 0.3px; }
+#jarvis-panel .lbl { font-size: 9px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; opacity: 0.45; margin-bottom: 4px; }
+#jarvis-panel .msg-j .lbl { color: var(--accent); }
+#jarvis-panel .msg-u .lbl { color: var(--muted); text-align: right; }
+#jarvis-panel footer { flex-shrink: 0; padding: 10px 14px; border-top: 1px solid var(--border); background: rgba(7,9,15,0.95); display: flex; gap: 8px; align-items: center; }
+#jarvis-panel #inp { flex: 1; min-width: 0; padding: 11px 14px; background: var(--surface); border: 1.5px solid var(--border); border-radius: 12px; color: var(--text); font-size: 14px; outline: none; transition: border-color 0.15s; }
+#jarvis-panel #inp:focus { border-color: var(--accent); }
+#jarvis-panel #inp::placeholder { color: var(--muted); }
+#jarvis-panel .btn { padding: 11px 15px; border: none; border-radius: 12px; font-size: 11px; font-weight: 700; letter-spacing: 1.5px; cursor: pointer; transition: opacity 0.15s, transform 0.1s; }
+#jarvis-panel .btn:active { transform: scale(0.96); }
+#jarvis-panel .btn:hover { opacity: 0.82; }
+#jarvis-panel .btn-send { background: var(--accent); color: #fff; }
+#jarvis-panel .btn-attach, #jarvis-panel #mic-btn {
+  background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+  padding: 11px 13px; font-size: 16px; line-height: 1; border-radius: 12px;
+  cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+#jarvis-panel .btn-attach:hover, #jarvis-panel #mic-btn:hover { border-color: var(--accent); color: var(--accent); }
+#jarvis-panel #mic-btn.recording { background: rgba(239,68,68,0.15); border-color: rgba(239,68,68,0.45); color: #ef4444; animation: mic-pulse 1s ease-in-out infinite; }
+@keyframes mic-pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.65;transform:scale(0.97)} }
+#toast {
+  position: fixed; top: 66px; left: 50%; transform: translateX(-50%) translateY(-8px);
+  background: rgba(34,197,94,0.16); border: 1px solid rgba(34,197,94,0.4); color: var(--green);
+  font-size: 12px; font-weight: 700; letter-spacing: 1px; padding: 7px 18px; border-radius: 99px;
+  opacity: 0; transition: opacity 0.22s, transform 0.22s; pointer-events: none; z-index: 80;
+}
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+<style id="desktop-layout">
+/* Merged desktop layout: original orb + original conversation panel + live PTY terminal */
+#jarvis-panel {
+  position: fixed; top: 0; bottom: 0; left: 0; width: 392px; z-index: 24;
+  display: flex; flex-direction: column;
+  background: rgba(7,4,2,0.86); border-right: 1px solid rgba(255,130,30,0.24);
+  backdrop-filter: blur(10px);
+}
+#cli-bar {
+  flex-shrink: 0; display: flex; gap: 6px; align-items: center; padding: 8px 14px;
+  border-top: 1px solid rgba(255,130,30,0.2);
+  background: rgba(12,6,2,0.92);
+}
+#cli-bar select, #cli-bar input {
+  background: rgba(255,140,40,0.05); border: 1px solid rgba(255,130,30,0.22);
+  border-radius: 8px; color: #fff3e6; font: 12px "Courier New", monospace; padding: 8px 9px; outline: none;
+}
+#cli-bar select { width: 94px; }
+#cli-bar input { flex: 1; min-width: 0; }
+#cli-bar input:focus { border-color: #ff6a00; }
+#cli-go {
+  padding: 8px 12px; border: 1px solid #ff6a00; border-radius: 8px;
+  background: rgba(255,106,0,0.16); color: #ff9c4d; font: 700 10px "Courier New", monospace;
+  letter-spacing: 1.4px; cursor: pointer;
+}
+#cli-go:hover { background: #ff6a00; color: #fff; }
+#term-panel {
+  position: fixed; top: 0; bottom: 0; right: 0; width: 520px; z-index: 24;
+  display: flex; flex-direction: column; background: rgba(6,4,2,0.88);
+  border-left: 1px solid rgba(255,130,30,0.24); backdrop-filter: blur(10px);
+  font-family: "Courier New", monospace; color: #ffdcb8;
+}
+#term-panel .t-head {
+  flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 10px 14px;
+  border-bottom: 1px solid rgba(255,130,30,0.2); background: rgba(7,4,2,0.95);
+  font-size: 11px; font-weight: 700; letter-spacing: 0.16em; color: #ffaa30;
+}
+#term-panel .t-head .spacer { flex: 1; }
+.t-tab {
+  padding: 5px 9px; border: 1px solid rgba(255,170,48,0.35); border-radius: 4px;
+  background: rgba(20,10,0,0.5); color: #ffaa30; font: 700 10px "Courier New", monospace;
+  letter-spacing: 0.1em; cursor: pointer;
+}
+.t-tab:hover, .t-tab.on { background: rgba(120,60,0,0.55); border-color: #ffcc66; color: #ffcc66; }
+#term-screen {
+  flex: 1; overflow: auto; padding: 12px 14px; background: rgba(0,0,0,0.55);
+  font: 12px/1.5 "Courier New", monospace; white-space: pre-wrap; word-break: break-all;
+  cursor: text; outline: none;
+}
+#term-screen::-webkit-scrollbar { width: 6px; }
+#term-screen::-webkit-scrollbar-thumb { background: rgba(255,170,48,0.3); border-radius: 3px; }
+.t-c { color:#ff6a00 } .t-g { color:#22c55e } .t-y { color:#ffcc66 } .t-b { color:#38d9ff }
+.t-m { color:#e879f9 } .t-r { color:#ff5a45 } .t-w { color:#fff3e6 } .t-dim { color:#8a735d }
+.t-bold { font-weight:700 }
+.t-chips { flex-shrink: 0; display: flex; flex-wrap: wrap; gap: 5px; padding: 7px 12px 0; }
+.t-chips button {
+  padding: 4px 8px; border: 1px solid rgba(255,170,48,0.3); border-radius: 4px;
+  background: rgba(20,10,0,0.5); color: #ffaa30; font: 10px "Courier New", monospace; cursor: pointer;
+}
+.t-chips button:hover { border-color: #ffcc66; background: rgba(120,60,0,0.45); }
+#term-line {
+  flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 9px 12px 12px;
+  border-top: 1px solid rgba(255,130,30,0.14);
+}
+#term-line .prompt { color: #ff6a00; font: 700 12px "Courier New", monospace; }
+#term-in {
+  flex: 1; min-width: 0; background: transparent; border: none; outline: none;
+  color: #fff3e6; font: 12px "Courier New", monospace; caret-color: #ff6a00;
+}
+#desktop-dock {
+  position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 30;
+  display: flex; gap: 8px; align-items: center; padding: 8px 12px;
+  background: rgba(10,5,0,0.72); border: 1px solid rgba(255,170,48,0.35); border-radius: 6px;
+  backdrop-filter: blur(8px);
+}
+#desktop-dock .hud-btn { height: 36px; min-width: 62px; font-size: 11px; padding: 0 10px; }
+#desktop-dock .hud-btn[aria-pressed="true"] { background: rgba(120,60,0,0.65); border-color: #ffcc66; color: #ffcc66; }
+.hidden { display: none !important; }
+.hud-controls.shifted { right: 544px; }
+.hud-hint.shifted { left: 408px; }
+#skills-panel {
+  position: fixed; bottom: 72px; left: 50%; transform: translateX(-50%); z-index: 28;
+  width: min(620px, 86vw); max-height: 55vh; overflow: auto; display: none;
+  padding: 14px; background: rgba(7,4,2,0.94); border: 1px solid rgba(255,130,30,0.35);
+  border-radius: 8px; box-shadow: 0 16px 48px rgba(0,0,0,0.7);
+}
+#skills-panel.open { display: block; }
+#skill-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px,1fr)); gap: 9px; margin-top: 10px; }
+.skill-card { padding: 10px; cursor: pointer; border-radius: 6px; background: rgba(255,140,40,0.05); border: 1px solid rgba(255,130,30,0.22); }
+.skill-card:hover { border-color: #ff6a00; background: rgba(255,106,0,0.14); }
+.skill-card .sn { font: 700 11px "Courier New", monospace; letter-spacing: 0.12em; color: #ffaa30; }
+.skill-card .sd { margin-top: 5px; font: 11px/1.45 -apple-system, sans-serif; color: #b88966; }
+#skill-host {
+  position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); z-index: 32;
+  width: min(680px, 88vw); max-height: 75vh; overflow: auto; display: none;
+  padding: 14px; background: rgba(7,4,2,0.96); border: 1px solid rgba(255,130,30,0.4); border-radius: 8px;
+}
+#skill-host.open { display: block; }
+#skill-host iframe { width: 100%; min-height: 420px; border: none; }
+#clock { font: 10px "Courier New", monospace; color: #b88966; letter-spacing: 0.12em; }
+</style>
+</head>
+<body>
+  <!-- Original ULTRON Orb (Sagar Tamang, MIT 2026) — verbatim -->
+  <div id="orb-root" class="orb-root"></div>
+  <div class="overlay-vignette"></div>
+  <div class="overlay-grain"></div>
+  <div class="overlay-scanlines"></div>
+  <div class="hud hud-title">J.A.R.V.I.S.</div>
+  <div class="hud hud-hint" id="hud-hint">
+    <div><span class="key">DRAG</span> spin&nbsp;&nbsp;<span class="key">SCROLL</span> zoom</div>
+    <div id="hint-row"><span class="key">G</span> hand gestures&nbsp;&nbsp;<span class="key">R</span> reset&nbsp;&nbsp;<span class="key">+/−</span> zoom</div>
+    <div id="jarvis-status">DESKTOP · LINKING</div>
+  </div>
+  <div class="hud hud-controls" id="hud-controls">
+    <div id="camera-panel" class="camera-panel">
+      <video id="camera-video" muted playsinline class="camera-video"></video>
+      <canvas id="camera-overlay" width="208" height="156" class="camera-overlay"></canvas>
+      <div id="camera-status" class="camera-status">SHOW HANDS</div>
+    </div>
+    <div id="hud-error" class="hud-error"></div>
+    <div class="hud-row"><button id="gest-btn" type="button" class="hud-btn" aria-pressed="false">GESTURES OFF</button></div>
+    <div class="hud-row">
+      <button id="zoom-in" type="button" class="hud-btn" aria-label="Zoom in">+</button>
+      <button id="zoom-out" type="button" class="hud-btn" aria-label="Zoom out">−</button>
+      <button id="reset-view" type="button" class="hud-btn">RESET</button>
+    </div>
+  </div>
+
+  <!-- Original JARVIS Dashboard conversation + log (dashboard/static/app.html) -->
+  <section id="jarvis-panel">
+    <header>
+      <div class="logo"><em>T</em>ONY</div>
+      <div class="pill" id="pill"><span class="dot"></span><span id="st">Connecting</span></div>
+      <div class="spacer"></div>
+      <div id="clock"></div>
+    </header>
+    <main id="feed"></main>
+    <div id="cli-bar">
+      <select id="cli-target" title="CLI agent to ask"><option value="opencode">opencode</option><option value="mac">MAC CLI</option><option value="shell">shell</option></select>
+      <input id="ask-in" placeholder="Ask opencode or command this Mac…" autocomplete="off">
+      <button id="cli-go">ASK</button>
+    </div>
+    <footer>
+      <input id="inp" placeholder="Send a command to JARVIS…" autocomplete="off">
+      <label class="btn-attach" for="file-inp" title="Attach file path">📎</label>
+      <input type="file" id="file-inp" multiple style="display:none">
+      <button id="mic-btn" title="Hold to talk (PTT)">🎤</button>
+      <button class="btn" id="wake" style="background:rgba(34,197,94,0.14);border:1px solid rgba(34,197,94,0.35);color:#22c55e">WAKE</button>
+      <button class="btn btn-send" id="send-btn">SEND</button>
+    </footer>
+  </section>
+
+  <!-- Interactive PTY terminal (zsh / opencode / any CLI) -->
+  <section id="term-panel" class="hidden">
+    <div class="t-head">
+      <span>TERMINAL · MAC CONTROL</span>
+      <button class="t-tab" id="new-zsh">+ ZSH</button>
+      <button class="t-tab" id="new-opencode">+ OPENCODE</button>
+      <span class="spacer"></span>
+      <button class="t-tab" id="term-classic" title="Classic Qt HUD">CLASSIC</button>
+      <button class="t-tab" id="term-close">✕</button>
+    </div>
+    <div id="term-screen" tabindex="0"></div>
+    <div class="t-chips">
+      <button data-cmd="opencode">opencode</button>
+      <button data-cmd="ls ~/Desktop">~/Desktop</button>
+      <button data-cmd="open -a Safari">open app</button>
+      <button data-cmd="pmset -g batt">battery</button>
+      <button data-cmd="osascript -e 'display notification \"JARVIS online\" with title \"J.A.R.V.I.S.\"'">notify</button>
+      <button type="button" data-hud="toggle_voice_lock">voice lock</button>
+      <button type="button" data-hud="toggle_noise_gate">noise gate</button>
+      <button type="button" data-hud="operator_system">sys op</button>
+      <button type="button" data-hud="brain_audit">brain</button>
+      <button type="button" data-hud="toggle_owner_lock">owner lock</button>
+      <button data-key="ctrlc">Ctrl+C</button>
+      <button data-key="clear">CLEAR</button>
+    </div>
+    <div id="term-line"><span class="prompt">❯</span><input id="term-in" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type into the live terminal…"></div>
+  </section>
+
+  <div id="toast"></div>
+  <div id="desktop-dock">
+    <button class="hud-btn" id="dock-chat" aria-pressed="true">CHAT / LOG</button>
+    <button class="hud-btn" id="dock-term" aria-pressed="false">TERMINAL</button>
+    <button class="hud-btn" id="dock-orb" aria-pressed="false">FULL ORB</button>
+    <button class="hud-btn" id="dock-skills" aria-pressed="false">SKILLS</button>
+  </div>
+  <div id="skills-panel">
+    <div class="hud-title" style="position:static;font-size:11px">SKILLS &amp; EXTENSIONS · skills/</div>
+    <div id="skill-grid"></div>
+  </div>
+  <div id="skill-host"></div>
+
+<script type="module">
+// Merged J.A.R.V.I.S. desktop: original ULTRON Orb (Sagar Tamang) + original JARVIS
+// Dashboard feed + interactive PTY terminal for opencode / any CLI.
+import { createOrbScene } from "/orb/ultron_scene.js";
+import { HandTracker } from "/orb/ultron_hand_tracker.js";
+
+const $ = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
+const feed = $("#feed"), inp = $("#inp"), pill = $("#pill"), stTxt = $("#st");
+const MODE_LABEL = { idle: "STANDBY", spin: "SPIN", zoom: "ZOOM" };
+
+let scene = null, tracker = null;
+try { scene = createOrbScene($("#orb-root")); }
+catch (err) { $("#hud-error").textContent = "WEBGL INIT FAILED"; console.error(err); }
+
+function esc(s) {
+  return String(s ?? "").replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+function toast(msg) {
+  const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2200);
+}
+
+// ── Original JARVIS Dashboard feed ───────────────────────────────────────────
+function append(speaker, text) {
+  // WS history replay can overlap with a live log frame for the same turn.
+  const last = feed.lastElementChild;
+  if (last && last.dataset && last.dataset.key === `${speaker}|${text}`) return;
+  const d = document.createElement("div");
+  d.dataset.key = `${speaker}|${text}`;
+  if (speaker === "user") {
+    d.className = "msg msg-u";
+    d.innerHTML = `<div class="lbl">You</div>${esc(text)}`;
+  } else if (speaker === "sys") {
+    d.className = "msg msg-sys"; d.textContent = String(text);
+  } else {
+    d.className = "msg msg-j";
+    d.innerHTML = `<div class="lbl">${esc(speaker === "jarvis" ? "Jarvis" : speaker.toUpperCase())}</div>${esc(text)}`;
+  }
+  feed.appendChild(d);
+  while (feed.childElementCount > 200) feed.removeChild(feed.firstChild);
+  feed.scrollTop = feed.scrollHeight;
+}
+function sys(text) { append("sys", text); }
+let jarvisState = "IDLE", jarvisMuted = false;
+function setStatus(s) {
+  jarvisState = String(s || "IDLE").toUpperCase();
+  if (jarvisState === "MUTED") jarvisMuted = true;
+  const asleep = ["SLEEPING", "STANDBY", "OFFLINE"].includes(jarvisState);
+  pill.className = "pill" + (asleep || jarvisMuted ? "" : " on");
+  const label = { LISTENING: "Listening", SPEAKING: "Speaking",
+    THINKING: "Thinking", PROCESSING: "Thinking", ACTIVE: "Active",
+    SLEEPING: "Sleeping", IDLE: "Standby" };
+  stTxt.textContent = jarvisMuted ? "Muted" : (label[jarvisState] || (asleep ? "Sleeping" : "Active"));
+  scene?.setJarvisState(jarvisState);
+  scene?.setMuted(jarvisMuted);
+  setOrbStatus("DESKTOP · " + jarvisState + (jarvisMuted ? " · MUTED" : ""));
+}
+
+// ── Auth + shared API ──────────────────────────────────────────────────────
+let authToken = sessionStorage.getItem("jarvis_token") || "";
+const wsProto = location.protocol === "https:" ? "wss" : "ws";
+let ws = null, wsRetry = 0, wsTimer = null;
+
+async function acquireSession(force = false) {
+  if (!force && authToken) return true;
+  try {
+    const r = await fetch("/api/local-session", { cache: "no-store" });
+    if (r.ok) {
+      const d = await r.json();
+      if (d.ok && d.token) {
+        authToken = d.token;
+        sessionStorage.setItem("jarvis_token", authToken);
+        sessionStorage.setItem("jarvis_key", d.key || "");
+        return true;
+      }
+    }
+    if (r.status === 403) { location.replace("/login"); return false; }
+  } catch {}
+  if (!authToken) { location.replace("/login"); return false; }
+  return true;
+}
+async function api(path, options = {}) {
+  if (!await acquireSession()) return { ok: false, error: "Unauthorized" };
+  const o = { ...options, headers: { ...(options.headers || {}),
+    ...(options.body ? { "Content-Type": "application/json" } : {}),
+    Authorization: "Bearer " + authToken } };
+  try { return await (await fetch(path, o)).json(); }
+  catch (e) { return { ok: false, error: String(e) }; }
+}
+const post = (text) => api("/api/command", { method: "POST", body: JSON.stringify({ text }) });
+const hudAction = (action) => api("/api/hud-action", { method: "POST", body: JSON.stringify({ action }) });
+
+function setOrbStatus(text) { $("#jarvis-status").textContent = text; }
+function connectWs() {
+  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+  ws = new WebSocket(`${wsProto}://${location.host}/ws?token=${encodeURIComponent(authToken)}`);
+  ws.onopen = () => { wsRetry = 0; setOrbStatus("DESKTOP · LIVE"); };
+  ws.onclose = () => {
+    setOrbStatus("DESKTOP · RECONNECTING");
+    wsTimer = setTimeout(connectWs, Math.min(15000, 1200 * Math.pow(1.6, wsRetry++)));
+  };
+  ws.onmessage = (e) => {
+    let m; try { m = JSON.parse(e.data); } catch { return; }
+    if (m.type === "sync") return;
+    if (m.type === "log" && m.text) append(m.speaker === "user" ? "user" : "jarvis", m.text);
+    else if (m.type === "agent_log" && m.text) append(m.speaker || "opencode", m.text);
+    else if (m.type === "status" && m.state) setStatus(m.state);
+    else if (m.type === "telemetry") {
+      jarvisMuted = !!m.muted;
+      if (m.state) setStatus(m.state);
+      else { scene?.setMuted(jarvisMuted); setOrbStatus("DESKTOP · " + jarvisState + (jarvisMuted ? " · MUTED" : "")); }
+    } else if (m.type === "wake") sys("Wake word detected — connecting…");
+    else if (m.type === "sys") sys(m.text);
+    else if (m.type === "audio") {
+      // Real PCM level from JARVIS's mic or speaker; drives orb aura + core pulse.
+      scene?.setAudioLevel(Math.max(0, Math.min(1, Number(m.level) || 0)));
+    }
+    else if (m.type === "pty" && m.session_id === ptySessionId) termAppend(m.data || "");
+    else if (m.type === "control") handleControl(m);
+  };
+}
+async function doSend() {
+  const txt = inp.value.trim(); if (!txt) return;
+  inp.value = ""; append("user", txt); await post(txt);
+}
+$("#send-btn").onclick = doSend;
+inp.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); doSend(); } });
+$("#wake").onclick = () => hudAction("wake");
+$("#file-inp").onchange = (e) => {
+  for (const f of e.target.files || []) inp.value = (inp.value ? inp.value + " " : "") + f.name;
+  e.target.value = "";
+};
+let pttHeld = false;
+const micBtn = $("#mic-btn");
+function pttStart() { if (pttHeld) return; pttHeld = true; micBtn.classList.add("recording"); hudAction("ptt_start"); }
+function pttEnd() { if (!pttHeld) return; pttHeld = false; micBtn.classList.remove("recording"); hudAction("ptt_end"); }
+micBtn.addEventListener("pointerdown", pttStart);
+micBtn.addEventListener("pointerup", pttEnd);
+micBtn.addEventListener("pointerleave", pttEnd);
+
+// ── ASK CLI bridge (JARVIS ↔ opencode / any CLI in the shared feed) ───────────
+const askIn = $("#ask-in"), cliGo = $("#cli-go"), cliTarget = $("#cli-target");
+let asking = false;
+async function doAsk() {
+  const prompt = askIn.value.trim(); if (!prompt || asking) return;
+  const target = cliTarget.value || "opencode";
+  askIn.value = ""; asking = true; cliGo.disabled = true;
+  append("user", `[${target}] ${prompt}`);
+  try {
+    const d = await api("/api/cli/ask", { method: "POST",
+      body: JSON.stringify({ prompt, target }) });
+    append(target, d.ok ? (d.answer || "(no output)") : ("Error: " + (d.error || "failed")));
+  } catch (e) { append("sys", "CLI ask failed: " + e); }
+  asking = false; cliGo.disabled = false;
+}
+cliGo.onclick = doAsk;
+askIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); doAsk(); } });
+
+// ── Interactive PTY terminal ───────────────────────────────────────────────
+const screen = $("#term-screen"), termIn = $("#term-in");
+let ptySessionId = "", ptyOffset = 0;
+const ANSI_COLORS = {30:'#b88966',31:'#ff5a45',32:'#22c55e',33:'#ffcc66',34:'#38d9ff',35:'#e879f9',36:'#38d9ff',37:'#fff3e6',
+                     90:'#8a735d',91:'#ff8a75',92:'#6ee787',93:'#ffd98a',94:'#7dd3fc',95:'#f0abfc',96:'#7dd3fc',97:'#ffffff'};
+function ansiToHtml(raw) {
+  let text = String(raw || "")
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "")      // OSC (window title etc.)
+    .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, (seq) => {           // CSI
+      if (!seq.endsWith("m")) return "";
+      const codes = (seq.slice(2, -1) || "0").split(";").map(Number);
+      let fg = "", bold = false;
+      for (const c of codes) {
+        if (c === 0) { fg = ""; bold = false; }
+        else if (c === 1) bold = true;
+        else if (c === 22) bold = false;
+        else if (ANSI_COLORS[c]) fg = ANSI_COLORS[c];
+        else if (c === 39) fg = "";
+      }
+      return fg || bold ? `\x00SGR(${fg}|${bold ? 1 : 0})` : "\x00RST";
+    })
+    .replace(/\r\n/g, "\n").replace(/\r/g, "");
+  let out = "", open = false;
+  const re = /\x00SGR\(([^)]*)\)|\x00RST/g;
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    out += esc(text.slice(last, m.index));
+    if (open) { out += "</span>"; open = false; }
+    if (m[1]) {
+      const [fg, bold] = m[1].split("|");
+      out += `<span style="${fg ? 'color:' + fg + ';' : ''}${bold === '1' ? 'font-weight:700;' : ''}">`;
+      open = true;
+    }
+    last = re.lastIndex;
+  }
+  out += esc(text.slice(last));
+  if (open) out += "</span>";
+  return out;
+}
+function termAppend(data) {
+  screen.insertAdjacentHTML("beforeend", ansiToHtml(data));
+  while (screen.childNodes.length > 12000) screen.removeChild(screen.firstChild);
+  screen.scrollTop = screen.scrollHeight;
+}
+async function startPty(command = "") {
+  const r = await api("/api/pty/start", { method: "POST",
+    body: JSON.stringify({ command, cols: 100, rows: 30 }) });
+  if (!r.ok) { sys("Terminal start failed: " + (r.error || "")); return; }
+  ptySessionId = r.session_id; ptyOffset = 0;
+  screen.innerHTML = "";
+  termAppend(`\x1b[33m[PTY] ${command || "/bin/zsh -l"} · session ${ptySessionId}\x1b[0m\r\n`);
+  if (r.output) { termAppend(r.output); ptyOffset = r.offset; }
+  termIn.focus();
+}
+async function sendPty(data) {
+  if (!ptySessionId) await startPty();
+  if (ptySessionId) await api("/api/pty/input", { method: "POST",
+    body: JSON.stringify({ session_id: ptySessionId, data }) });
+}
+termIn.addEventListener("keydown", async (e) => {
+  const k = e.key, c = e.ctrlKey;
+  let send = null;
+  if (k === "Enter") send = "\r";
+  else if (k === "Backspace") send = "\x7f";
+  else if (k === "Tab") send = "\t";
+  else if (k === "Escape") send = "\x1b";
+  else if (k === "ArrowUp") send = "\x1b[A";
+  else if (k === "ArrowDown") send = "\x1b[B";
+  else if (k === "ArrowRight") send = "\x1b[C";
+  else if (k === "ArrowLeft") send = "\x1b[D";
+  else if (k === "Home") send = "\x1b[H";
+  else if (k === "End") send = "\x1b[F";
+  else if (c && k.toLowerCase() === "c") send = "\x03";
+  else if (c && k.toLowerCase() === "d") send = "\x04";
+  else if (c && k.toLowerCase() === "l") { screen.innerHTML = ""; e.preventDefault(); return; }
+  else if (c && k.toLowerCase() === "z") send = "\x1a";
+  else if (c && k.toLowerCase() === "a") send = "\x01";
+  else if (c && k.toLowerCase() === "e") send = "\x05";
+  else if (!c && !e.metaKey && !e.altKey && k.length === 1) send = k;
+  if (send !== null) { e.preventDefault(); await sendPty(send); }
+});
+termIn.addEventListener("paste", async (e) => {
+  const txt = (e.clipboardData || window.clipboardData)?.getData("text");
+  if (txt) { e.preventDefault(); await sendPty(txt); }
+});
+screen.addEventListener("click", () => termIn.focus());
+$$(".t-chips button").forEach((b) => b.onclick = async () => {
+  if (b.dataset.hud) {
+    const res = await hudAction(b.dataset.hud);
+    sys(b.dataset.hud + " → " + (res.report || JSON.stringify(res)));
+    return;
+  }
+  if (b.dataset.key === "clear") { screen.innerHTML = ""; return; }
+  if (b.dataset.key === "ctrlc") return sendPty("\x03");
+  const cmd = b.dataset.cmd;
+  await sendPty(cmd === "opencode" ? "opencode\r" : cmd + "\r");
+});
+$("#new-zsh").onclick = () => startPty("");
+$("#new-opencode").onclick = () => startPty("opencode");
+$("#term-close").onclick = () => setPanels({ term: false });
+$("#term-classic").onclick = () => hudAction("toggle_classic_hud");
+// Polling fallback in case a WS frame was missed (WS normally pushes live).
+setInterval(async () => {
+  if (!ptySessionId || $("#term-panel").classList.contains("hidden")) return;
+  const d = await api("/api/pty/output?session_id=" + encodeURIComponent(ptySessionId) + "&offset=" + ptyOffset);
+  if (d.ok && d.output) { termAppend(d.output); ptyOffset = d.offset; }
+}, 1500);
+
+// ── Panel switching ────────────────────────────────────────────────────────
+function setPanels({ chat, term } = {}) {
+  const showChat = chat === undefined ? !$("#jarvis-panel").classList.contains("hidden") : !!chat;
+  const showTerm = term === undefined ? !$("#term-panel").classList.contains("hidden") : !!term;
+  $("#jarvis-panel").classList.toggle("hidden", !showChat);
+  $("#term-panel").classList.toggle("hidden", !showTerm);
+  $("#hud-controls").classList.toggle("shifted", showTerm);
+  $("#hud-hint").classList.toggle("shifted", showChat);
+  $("#dock-chat").setAttribute("aria-pressed", String(showChat));
+  $("#dock-term").setAttribute("aria-pressed", String(showTerm));
+  $("#dock-orb").setAttribute("aria-pressed", String(!showChat && !showTerm));
+  if (showTerm && !ptySessionId) startPty();
+}
+$("#dock-chat").onclick = () => setPanels({ chat: $("#jarvis-panel").classList.contains("hidden") });
+$("#dock-term").onclick = () => setPanels({ term: $("#term-panel").classList.contains("hidden") });
+$("#dock-orb").onclick = () => setPanels({ chat: false, term: false });
+
+// ── Original ULTRON gestures + controls ────────────────────────────────────
+function stopGestures() {
+  tracker?.stop(); tracker = null;
+  $("#camera-panel").classList.remove("visible");
+  $("#gest-btn").setAttribute("aria-pressed", "false");
+  $("#gest-btn").disabled = false;
+  $("#gest-btn").textContent = "GESTURES OFF";
+  $("#camera-status").textContent = "SHOW HANDS";
+  $("#hint-row").innerHTML = '<span class="key">G</span> hand gestures&nbsp;&nbsp;<span class="key">R</span> reset&nbsp;&nbsp;<span class="key">+/−</span> zoom';
+}
+async function startGestures() {
+  if (tracker) return;
+  $("#gest-btn").disabled = true; $("#gest-btn").textContent = "INITIALIZING…";
+  const t = new HandTracker($("#camera-video"), $("#camera-overlay"), {
+    onRotate: (dt, dp) => scene?.rotateBy(dt, dp),
+    onZoom: (factor) => scene?.zoomBy(factor),
+    onStatus: (s) => { $("#camera-status").textContent = s.hands > 0
+      ? `${s.hands} HAND${s.hands > 1 ? "S" : ""} · ${MODE_LABEL[s.mode]}` : "SHOW HANDS"; },
+  });
+  tracker = t;
+  try {
+    await t.start();
+    $("#camera-panel").classList.add("visible");
+    $("#gest-btn").setAttribute("aria-pressed", "true");
+    $("#gest-btn").textContent = "GESTURES ON";
+    $("#hint-row").innerHTML = '<span class="key">PINCH + MOVE</span> spin&nbsp;&nbsp;<span class="key">PINCH BOTH HANDS ± SPREAD</span> zoom';
+  } catch (err) {
+    tracker = null; t.stop();
+    $("#hud-error").textContent = err instanceof DOMException && err.name === "NotAllowedError"
+      ? "CAMERA ACCESS DENIED" : "TRACKING INIT FAILED";
+    $("#gest-btn").textContent = "GESTURES OFF";
+  }
+  $("#gest-btn").disabled = false;
+}
+function toggleGestures() { tracker ? stopGestures() : void startGestures(); }
+$("#gest-btn").onclick = toggleGestures;
+$("#zoom-in").onclick = () => scene?.zoomIn();
+$("#zoom-out").onclick = () => scene?.zoomOut();
+$("#reset-view").onclick = () => scene?.resetView();
+
+// ── Skills extension bay ───────────────────────────────────────────────────
+let skills = [];
+$("#dock-skills").onclick = () => {
+  const open = $("#skills-panel").classList.toggle("open");
+  $("#dock-skills").setAttribute("aria-pressed", String(open));
+  $("#skill-host").classList.remove("open");
+};
+async function loadSkills() {
+  const d = await api("/api/skills");
+  if (!d.ok) return;
+  skills = d.skills || [];
+  const grid = $("#skill-grid"); grid.innerHTML = "";
+  for (const s of skills) {
+    const c = document.createElement("div"); c.className = "skill-card";
+    c.innerHTML = `<div class="sn">${esc(s.icon || "✧")} ${esc(s.name || s.id)}</div><div class="sd">${esc(s.description || "")}</div>`;
+    c.onclick = () => openSkill(s); grid.appendChild(c);
+  }
+  if (!skills.length) grid.innerHTML = '<div class="sd">Add a feature in skills/&lt;id&gt;/skill.json — see skills/SKILLS_GUIDE.md</div>';
+}
+async function openSkill(s) {
+  const host = $("#skill-host"); host.classList.add("open");
+  host.innerHTML = `<div class="t-head"><span>${esc(s.icon || "✧")} ${esc(s.name || s.id)}</span>
+    <span class="spacer"></span><button class="t-tab" id="sk-close">✕</button></div><div style="padding:10px"></div>`;
+  $("#sk-close").onclick = () => host.classList.remove("open");
+  const body = host.lastElementChild;
+  const apiForSkill = {
+    api, cli: (c, t) => api("/api/cli", { method: "POST", body: JSON.stringify({ command: c, timeout: t || 60 }) }),
+    hudAction, post, ws: () => ws, state: () => ({}), notify: sys,
+    askCli: (p, target) => api("/api/cli/ask", { method: "POST", body: JSON.stringify({ prompt: p, target: target || "opencode" }) }),
+    term: (data) => sendPty(data + "\r"),
+  };
+  try {
+    if (s.kind === "module" && s.url) {
+      const mod = await import(s.url);
+      if (typeof mod.mount === "function") mod.mount(body, apiForSkill);
+      else body.textContent = "Skill module must export mount(root, api).";
+    } else if (s.kind === "panel" && s.url) {
+      body.innerHTML = await (await fetch(s.url)).text();
+    } else if (s.kind === "action" && s.entry) {
+      body.textContent = s.entry + " → " + JSON.stringify(await hudAction(s.entry));
+    } else if (s.kind === "link" && s.url) {
+      const d = await api("/api/embed-check?url=" + encodeURIComponent(s.url));
+      body.innerHTML = d.ok && d.embeddable === false
+        ? `<div>${esc(s.url)} blocks embedding (${esc(d.reason)}).</div>`
+        : `<iframe src="${esc(s.url)}" sandbox="allow-scripts allow-forms allow-popups"></iframe>`;
+    }
+  } catch (e) { body.textContent = "Skill error: " + e.message; }
+}
+
+// ── Remote control from JARVIS (WS 'control' events) ─────────────────────────
+function handleControl(m) {
+  const a = String(m.action || "").toLowerCase();
+  if (a === "gestures_toggle") toggleGestures();
+  else if (a === "gestures_start") { if (!tracker) void startGestures(); }
+  else if (a === "gestures_stop") stopGestures();
+  else if (a === "chat") setPanels({ chat: true });
+  else if (a === "term") setPanels({ term: true });
+  else if (a === "full_orb") setPanels({ chat: false, term: false });
+  else if (a === "wake") hudAction("wake");
+  else if (a === "mute") hudAction("toggle_mute");
+  else if (a === "focus") hudAction("focus");
+  else if (a === "send" && m.text) { inp.value = m.text; doSend(); }
+  else if (a === "ask" && m.text) { askIn.value = m.text; if (m.target) cliTarget.value = m.target; doAsk(); }
+  else if (a === "pty" && m.data) sendPty(m.data);
+}
+
+// ── Keyboard (original orb shortcuts; never steal keys from inputs) ─────────
+function typing() {
+  const tag = (document.activeElement?.tagName || "").toLowerCase();
+  return tag === "input" || tag === "textarea" || tag === "select" || document.activeElement?.isContentEditable;
+}
+window.addEventListener("keydown", (e) => {
+  if (typing()) return;
+  if (e.key === "+" || e.key === "=") { scene?.zoomIn(); return; }
+  if (e.key === "-" || e.key === "_") { scene?.zoomOut(); return; }
+  if (e.key === "r" || e.key === "R") { scene?.resetView(); return; }
+  if (e.key === "g" || e.key === "G") { toggleGestures(); return; }
+  if (e.repeat) return;
+  if (e.code === "Space") { e.preventDefault(); pttStart(); return; }
+  const k = e.key.toLowerCase();
+  if (k === "t") $("#dock-term").click();
+  else if (k === "c") $("#dock-chat").click();
+  else if (k === "w") hudAction(e.shiftKey ? "toggle_wake_word" : "wake");
+  else if (k === "m") hudAction("toggle_mute");
+  else if (k === "f") hudAction("focus");
+});
+window.addEventListener("keyup", (e) => { if (e.code === "Space") pttEnd(); });
+window.addEventListener("blur", pttEnd);
+setInterval(() => { $("#clock").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }, 1000);
+
+void (async () => {
+  if (await acquireSession()) { connectWs(); await Promise.all([loadSkills(), startPty()]); }
+})();
+</script>
+</body>
+</html>
